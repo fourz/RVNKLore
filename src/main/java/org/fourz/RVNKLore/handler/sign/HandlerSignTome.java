@@ -219,8 +219,11 @@ public class HandlerSignTome extends DefaultLoreHandler {
         Block block = event.getClickedBlock();
         if (block == null || block.getType() != Material.LECTERN) return;
 
-        // A stocked lectern must behave exactly like vanilla — open, read, take.
-        if (bookOn(block) != null) return;
+        // A stocked lectern must behave exactly like vanilla — open, read, take. "Stocked" needs
+        // both halves: a book in the slot AND has_book=true. A /fill or /setblock can leave a Book
+        // in the block entity with has_book=false; vanilla then treats the lectern as empty and
+        // nothing opens, so a slot-only check left it dead to players (#1895).
+        if (isStocked(block)) return;
 
         Block signBlock = LecternSignUtil.findTomeSign(block);
         if (signBlock == null) return;
@@ -379,6 +382,24 @@ public class HandlerSignTome extends DefaultLoreHandler {
             return false;
         }
         return true;
+    }
+
+    /** @return true when the lectern holds a book AND its block data says has_book=true */
+    private boolean isStocked(Block lectern) {
+        boolean hasBook = lectern.getBlockData() instanceof org.bukkit.block.data.type.Lectern ld && ld.hasBook();
+        return isStocked(bookOn(lectern), hasBook);
+    }
+
+    /**
+     * The stocked rule, pure for tests: a player can only open a lectern when the slot holds a
+     * book and the block's has_book property is true. Either half missing means "needs stocking".
+     *
+     * @param slot    the item in slot 0, or null
+     * @param hasBook the block data's has_book property
+     * @return true when the lectern is usable as-is
+     */
+    static boolean isStocked(ItemStack slot, boolean hasBook) {
+        return slot != null && slot.getType() != Material.AIR && hasBook;
     }
 
     /** @return the book currently on the lectern, or null */
