@@ -606,6 +606,8 @@ public class LoreEntryRepository implements ILoreEntryRepository {
         String rarity = entry.getMetadata("rarity") != null ? entry.getMetadata("rarity") : "COMMON";
         boolean obtainable = entry.getMetadata("is_obtainable") == null || Boolean.parseBoolean(entry.getMetadata("is_obtainable"));
         String nbtData = entry.getNbtData();
+        // Library lectern books carry their page text; store it where minted books keep theirs (#1501).
+        String itemProperties = buildBookItemPropertiesJson(entry);
 
         // Upsert: update if a row already exists for this lore_entry_id (handles orphaned rows
         // from prior incomplete transactions), otherwise insert fresh.
@@ -615,24 +617,30 @@ public class LoreEntryRepository implements ILoreEntryRepository {
             try (ResultSet rs = check.executeQuery()) {
                 if (rs.next() && rs.getInt(1) > 0) {
                     logger.debug("lore_item row exists for entry " + entryId + " - updating instead of inserting");
+                    // item_properties is written only when this entry carries book pages, so an
+                    // upsert of an unrelated item never clobbers properties set elsewhere (#1501).
                     String updateSql = "UPDATE " + t("lore_item") +
                         " SET name = ?, material = ?, item_type = ?, rarity = ?, is_obtainable = ?, nbt_data = ?" +
+                        (itemProperties != null ? ", item_properties = ?" : "") +
                         " WHERE lore_entry_id = ?";
                     return dbHelper.executeUpdateOn(conn, updateSql, stmt -> {
-                        stmt.setString(1, entry.getName());
-                        stmt.setString(2, material);
-                        stmt.setString(3, itemType);
-                        stmt.setString(4, rarity);
-                        stmt.setBoolean(5, obtainable);
-                        stmt.setString(6, nbtData);
-                        stmt.setString(7, entryId);
+                        int i = 1;
+                        stmt.setString(i++, entry.getName());
+                        stmt.setString(i++, material);
+                        stmt.setString(i++, itemType);
+                        stmt.setString(i++, rarity);
+                        stmt.setBoolean(i++, obtainable);
+                        stmt.setString(i++, nbtData);
+                        if (itemProperties != null) stmt.setString(i++, itemProperties);
+                        stmt.setString(i, entryId);
                     }) > 0;
                 }
             }
         }
 
         String sql = "INSERT INTO " + t("lore_item") +
-            " (lore_entry_id, name, material, item_type, rarity, is_obtainable, nbt_data) VALUES (?, ?, ?, ?, ?, ?, ?)";
+            " (lore_entry_id, name, material, item_type, rarity, is_obtainable, nbt_data, item_properties)" +
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         return dbHelper.executeUpdateOn(conn, sql, stmt -> {
             stmt.setString(1, entryId);
             stmt.setString(2, entry.getName());
@@ -641,7 +649,26 @@ public class LoreEntryRepository implements ILoreEntryRepository {
             stmt.setString(5, rarity);
             stmt.setBoolean(6, obtainable);
             stmt.setString(7, nbtData);
+            stmt.setString(8, itemProperties);
         }) > 0;
+    }
+
+    /**
+     * Build the lore_item.item_properties JSON for an entry that carries written-book pages.
+     *
+     * <p>The shape matches what {@code ItemRepository} writes for minted books:
+     * {@code {"pages":["page 1","page 2"]}}. Returns null when the entry carries no pages, so
+     * callers leave item_properties untouched (#1501).</p>
+     */
+    @SuppressWarnings("unchecked")
+    static String buildBookItemPropertiesJson(LoreEntry entry) {
+        List<String> pages = entry != null ? entry.getBookPages() : null;
+        if (pages == null || pages.isEmpty()) {
+            return null;
+        }
+        JSONObject json = new JSONObject();
+        json.put("pages", new ArrayList<>(pages));
+        return json.toJSONString();
     }
 
     /**

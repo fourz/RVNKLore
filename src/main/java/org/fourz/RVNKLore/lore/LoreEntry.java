@@ -7,7 +7,9 @@ import org.json.simple.JSONObject;
 
 import org.bukkit.entity.Player;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,6 +35,11 @@ public class LoreEntry {
     private String visibility = "PUBLIC";
     // Missing metadata field
     private Map<String, String> metadata;
+    /**
+     * Page text of a written book carried by this entry (library lectern books, #1501).
+     * Not stored as metadata: the repository writes it to lore_item.item_properties.pages.
+     */
+    private List<String> bookPages;
 
     /**
      * Canonical private constructor used by simple public constructors.
@@ -414,6 +421,20 @@ public class LoreEntry {
      */
     public boolean hasMetadata() {
         return metadata != null;
+    }
+
+    /**
+     * @return the written-book pages this entry carries, or null when it carries none (#1501)
+     */
+    public List<String> getBookPages() {
+        return bookPages;
+    }
+
+    /**
+     * Set the written-book pages for this entry. A null or empty list clears them (#1501).
+     */
+    public void setBookPages(List<String> pages) {
+        this.bookPages = (pages == null || pages.isEmpty()) ? null : new ArrayList<>(pages);
     }
 
     /**

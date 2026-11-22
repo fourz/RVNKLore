@@ -43,6 +43,10 @@ public class ItemLorePostProcessor implements LorePostProcessor {
         if (entry.getNbtData() != null) {
             itemProps.setNbtData(entry.getNbtData());
         }
+        // Keep the cached copy in step with the row: library books carry their pages (#1501).
+        if (entry.getBookPages() != null) {
+            itemProps.setPages(entry.getBookPages());
+        }
 
         try {
             UUID entryUUID = UUID.fromString(entry.getId());
