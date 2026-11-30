@@ -3,6 +3,7 @@ package org.fourz.RVNKLore.handler.sign;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.Lectern;
 import org.bukkit.block.Sign;
@@ -21,12 +22,17 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerTakeLecternBookEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.fourz.RVNKLore.RVNKLore;
 import org.fourz.RVNKLore.handler.DefaultLoreHandler;
 import org.fourz.RVNKLore.lore.LoreType;
 import org.fourz.RVNKLore.util.LecternSignUtil;
 import org.fourz.rvnkcore.util.log.LogManager;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Designates a lectern as a self-restocking "quest-giver" lectern (#1888).
@@ -150,8 +156,21 @@ public class HandlerSignTome extends DefaultLoreHandler {
         ItemStack onLectern = bookOn(lectern);
 
         // Book-first build: no name given, so read it off the book already on the lectern.
+        // #2505: a plain written book has a title, not a display name, and a [Library] entry is
+        // catalogued as "<title> by <author>". Try every name the book can carry and keep the
+        // first one the catalog knows; if none resolves, the first is reported as missing below.
         if (itemName.isEmpty()) {
-            itemName = displayName(onLectern);
+            List<String> candidates = bookFirstCandidates(onLectern);
+            itemName = null;
+            for (String candidate : candidates) {
+                if (loreItemExists(candidate)) {
+                    itemName = candidate;
+                    break;
+                }
+            }
+            if (itemName == null && !candidates.isEmpty()) {
+                itemName = candidates.get(0);
+            }
             if (itemName == null) {
                 event.setLine(0, REJECTED_TAG);
                 player.sendMessage(ChatColor.RED
@@ -200,7 +219,8 @@ public class HandlerSignTome extends DefaultLoreHandler {
      * intermediary: click one refills it, and the player then takes the book through the lectern's
      * own control exactly as they would from a lectern that was already stocked. Auto-giving on the
      * second click was considered and rejected — it would make a just-refilled lectern behave
-     * differently from an already-stocked one for no gain.</p>
+     * differently from an already-stocked one for no gain. The one exception is a click a claim
+     * plugin denied: see {@link #onClaimDeniedInteract} (#2505).</p>
      *
      * <p>The event is cancelled so the empty-lectern GUI does not open on the same click. That is
      * what makes it read as "the lectern refilled itself" rather than "an empty lectern opened".
@@ -232,11 +252,82 @@ public class HandlerSignTome extends DefaultLoreHandler {
         String itemName = LecternSignUtil.readNameFromTaggedSide(sign, LecternSignUtil.TOME_TAG);
         if (itemName == null || itemName.isEmpty()) return;
 
+        selfCancelledInteract = event;
         event.setCancelled(true);
         if (stock(block, itemName)) {
             logger.debug("Tome lectern refilled on interact by " + event.getPlayer().getName()
                 + " at " + block.getLocation() + " -> " + itemName);
         }
+    }
+
+    /**
+     * The interact this handler cancelled itself (the empty-lectern refill), so
+     * {@link #onClaimDeniedInteract} does not mistake it for a protection plugin's denial.
+     * Events run on the main thread one at a time, so one field is enough.
+     */
+    private PlayerInteractEvent selfCancelledInteract;
+
+    /**
+     * Tome lecterns ignore claims (#2505, Derek 2026-11-29).
+     *
+     * <p>A protection plugin such as GriefPrevention cancels the click on a lectern inside a claim
+     * when the player lacks container trust, so the lectern never opens and the player cannot
+     * reach Take Book. A tome lectern is a public dispenser — designating one already needs
+     * {@code rvnklore.sign.tome} — so here the player gets a copy straight into their inventory.</p>
+     *
+     * <p>The denial itself is <b>not</b> reversed: the event stays cancelled, so the lectern block
+     * is untouched and the claim still protects it. Reversing another plugin's cancel is the
+     * #2474 portal-sign mistake. The same one-per-player and full-inventory rules apply.</p>
+     *
+     * @param event the interact event, already cancelled by someone
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onClaimDeniedInteract(PlayerInteractEvent event) {
+        if (!event.isCancelled()) return;
+        if (event == selfCancelledInteract) {
+            selfCancelledInteract = null;
+            return;
+        }
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (event.getHand() != EquipmentSlot.HAND) return;
+
+        Block block = event.getClickedBlock();
+        if (block == null || block.getType() != Material.LECTERN) return;
+
+        Block signBlock = LecternSignUtil.findTomeSign(block);
+        if (signBlock == null) return;
+        if (!(signBlock.getState() instanceof Sign sign)) return;
+
+        String itemName = LecternSignUtil.readNameFromTaggedSide(sign, LecternSignUtil.TOME_TAG);
+        if (itemName == null || itemName.isEmpty()) return;
+
+        giveCopy(event.getPlayer(), itemName);
+    }
+
+    /**
+     * Hands one copy of a tome book to a player, with the one-per-player and space rules.
+     *
+     * @return true when the book was given
+     */
+    private boolean giveCopy(Player player, String itemName) {
+        if (hasCopy(player, itemName)) {
+            player.sendMessage(ChatColor.YELLOW + "You already carry '" + itemName + "'.");
+            return false;
+        }
+        if (player.getInventory().firstEmpty() == -1) {
+            player.sendMessage(ChatColor.RED + "Your inventory is full.");
+            return false;
+        }
+        ItemStack copy = createBook(itemName);
+        if (copy == null) {
+            logger.debug("Tome copy for " + player.getName() + " failed: no lore item '" + itemName + "'");
+            return false;
+        }
+        player.getInventory().addItem(copy);
+        player.sendMessage(ChatColor.GREEN + "You take a copy of '" + itemName + "'.");
+        logger.debug("Tome lectern gave '" + itemName + "' to " + player.getName()
+            + " directly (claim-denied click)");
+        return true;
     }
 
     /**
@@ -278,12 +369,14 @@ public class HandlerSignTome extends DefaultLoreHandler {
         // reward. A hard claim-once belongs in lore_discovery, which already carries
         // UNIQUE(player_uuid, entry_id).
         if (hasCopy(player, itemName)) {
+            selfCancelledTake = event;
             event.setCancelled(true);
             player.sendMessage(ChatColor.YELLOW + "You already carry '" + itemName + "'.");
             return;
         }
 
         if (player.getInventory().firstEmpty() == -1) {
+            selfCancelledTake = event;
             event.setCancelled(true);
             player.sendMessage(ChatColor.RED + "Your inventory is full.");
             return;
@@ -292,6 +385,35 @@ public class HandlerSignTome extends DefaultLoreHandler {
         final String book = itemName;
         scheduleRefill(block, book, 1);
         logger.debug("Tome lectern gave '" + itemName + "' to " + player.getName() + "; restocking");
+    }
+
+    /** The take this handler cancelled itself (already carried / full inventory). */
+    private PlayerTakeLecternBookEvent selfCancelledTake;
+
+    /**
+     * Tome lecterns ignore claims on the take as well (#2505): when a protection plugin lets the
+     * lectern open but cancels Take Book, the player gets a copy directly. The denial stands, so
+     * the lectern keeps its own book and needs no refill.
+     *
+     * @param event the take-book event, already cancelled by someone
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onClaimDeniedTake(PlayerTakeLecternBookEvent event) {
+        if (!event.isCancelled()) return;
+        if (event == selfCancelledTake) {
+            selfCancelledTake = null;
+            return;
+        }
+        Lectern lectern = event.getLectern();
+        if (lectern == null) return;
+        Block signBlock = LecternSignUtil.findTomeSign(lectern.getBlock());
+        if (signBlock == null) return;
+        if (!(signBlock.getState() instanceof Sign sign)) return;
+        String itemName = LecternSignUtil.readNameFromTaggedSide(sign, LecternSignUtil.TOME_TAG);
+        if (itemName == null || itemName.isEmpty()) return;
+        if (giveCopy(event.getPlayer(), itemName)) {
+            event.getPlayer().closeInventory();
+        }
     }
 
     /**
@@ -406,6 +528,59 @@ public class HandlerSignTome extends DefaultLoreHandler {
     private ItemStack bookOn(Block lectern) {
         if (!(lectern.getState() instanceof Lectern state)) return null;
         return state.getInventory().getItem(0);
+    }
+
+    /**
+     * Every catalog name the book on a lectern can carry, most specific first (#2505).
+     *
+     * @return the lore_item_name stamp, the display name, the written-book title and
+     *         "&lt;title&gt; by &lt;author&gt;" (the name a [Library] lectern catalogues under)
+     */
+    private List<String> bookFirstCandidates(ItemStack stack) {
+        if (stack == null) return List.of();
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) return List.of();
+        String stamped = meta.getPersistentDataContainer().get(
+            new NamespacedKey(plugin, "lore_item_name"), PersistentDataType.STRING);
+        String title = null;
+        String author = null;
+        if (meta instanceof BookMeta book) {
+            title = book.hasTitle() ? book.getTitle() : null;
+            author = book.hasAuthor() ? book.getAuthor() : null;
+        }
+        return bookFirstCandidates(stamped, displayName(stack), title, author);
+    }
+
+    /**
+     * Pure ordering for {@link #bookFirstCandidates(ItemStack)}: blanks dropped, colour stripped,
+     * duplicates removed (case-insensitive), order kept.
+     */
+    static List<String> bookFirstCandidates(String stamped, String displayName, String title,
+                                            String author) {
+        List<String> out = new ArrayList<>();
+        String cleanTitle = clean(title);
+        String cleanAuthor = clean(author);
+        addCandidate(out, clean(stamped));
+        addCandidate(out, clean(displayName));
+        addCandidate(out, cleanTitle);
+        if (cleanTitle != null && cleanAuthor != null) {
+            addCandidate(out, cleanTitle + " by " + cleanAuthor);
+        }
+        return out;
+    }
+
+    private static String clean(String raw) {
+        if (raw == null) return null;
+        String stripped = ChatColor.stripColor(raw);
+        return (stripped == null || stripped.isBlank()) ? null : stripped.trim();
+    }
+
+    private static void addCandidate(List<String> out, String name) {
+        if (name == null) return;
+        for (String existing : out) {
+            if (existing.equalsIgnoreCase(name)) return;
+        }
+        out.add(name);
     }
 
     /** @return the stack's display name with colour stripped, or null */
