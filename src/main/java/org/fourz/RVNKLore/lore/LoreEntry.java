@@ -25,6 +25,8 @@ public class LoreEntry {
     private Location location;
     // Coordinates whose world was not loaded at parse time; resolved lazily by getLocation() (#1953).
     private String deferredWorldName;
+    // The world name of a resolved location, kept so the entry can go back to deferred when that world unloads (#2518).
+    private String resolvedWorldName;
     private double deferredX;
     private double deferredY;
     private double deferredZ;
@@ -197,20 +199,50 @@ public class LoreEntry {
      * first time the world exists. Enable order therefore stops being load-bearing.</p>
      */
     public Location getLocation() {
+        // A resolved location whose world has since unloaded goes back to deferred (#2518). Its Location still holds
+        // the old World: Location.getWorld() throws "World unloaded" once that World is collected, and the world
+        // that loads again is a new World object, so the old Location must not be handed out.
+        if (location != null && !worldLoaded(location)) {
+            if (resolvedWorldName != null) setDeferredLocation(resolvedWorldName, location.getX(), location.getY(), location.getZ());
+            location = null;
+        }
         if (location == null && deferredWorldName != null) {
             World world = Bukkit.getWorld(deferredWorldName);
             if (world != null) {
                 location = new Location(world, deferredX, deferredY, deferredZ);
+                resolvedWorldName = deferredWorldName;
                 deferredWorldName = null;
             }
         }
         return location;
     }
 
+    /**
+     * Whether the location's world is the one loaded now (#2518): false when its World was collected (Location.getWorld()
+     * throws) or the server's world with that UID is a different object or none (unloaded, or loaded again; Paper may
+     * reuse the UID, so this compares the object). With no server (unit tests) the location is kept.
+     */
+    private static boolean worldLoaded(Location loc) {
+        World w;
+        try {
+            w = loc.getWorld();
+        } catch (RuntimeException e) {
+            return false;
+        }
+        if (w == null || Bukkit.getServer() == null) return true;
+        return Bukkit.getWorld(w.getUID()) == w;
+    }
+
     public void setLocation(Location location) {
         this.location = location;
+        this.resolvedWorldName = null;
         if (location != null) {
             this.deferredWorldName = null;
+            try {
+                if (location.getWorld() != null) this.resolvedWorldName = location.getWorld().getName();
+            } catch (RuntimeException ignored) {
+                // A world already unloaded: the entry keeps no name to fall back to.
+            }
         }
     }
 
