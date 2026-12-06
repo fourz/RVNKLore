@@ -86,4 +86,12 @@ class LecternBookLoreHandlerTest {
         assertEquals("wizardofire", LecternBookLoreHandler.resolveBookAuthor(null, "wizardofire"));
         assertEquals("QA", LecternBookLoreHandler.resolveBookAuthor("QA", "wizardofire"));
     }
+
+    /** #2548: a copy of a minted lore item (it carries rvnklore:lore_item_name) is not catalogued again. */
+    @org.junit.jupiter.api.Test
+    void aCopyOfACataloguedItemIsNotANewLibraryBook() {
+        org.junit.jupiter.api.Assertions.assertTrue(LecternBookLoreHandler.isCataloguedCopy("Archea Navigator's Chart"));
+        org.junit.jupiter.api.Assertions.assertFalse(LecternBookLoreHandler.isCataloguedCopy(null));
+        org.junit.jupiter.api.Assertions.assertFalse(LecternBookLoreHandler.isCataloguedCopy("  "));
+    }
 }

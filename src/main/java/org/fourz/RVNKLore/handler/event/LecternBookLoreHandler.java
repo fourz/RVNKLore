@@ -69,6 +69,16 @@ public class LecternBookLoreHandler extends DefaultLoreHandler {
         BookMeta bookMeta = (BookMeta) itemInHand.getItemMeta();
         if (bookMeta == null) return;
 
+        // A copy of a book already in the catalogue (minted by RVNKLore, so it carries the item tag) is
+        // not a new player book (#2548): no duplicate entry, no player as author, no FIRST DISCOVERY.
+        String knownItem = bookMeta.getPersistentDataContainer().get(
+            new org.bukkit.NamespacedKey(plugin, "lore_item_name"), org.bukkit.persistence.PersistentDataType.STRING);
+        if (isCataloguedCopy(knownItem)) {
+            player.sendMessage(ChatColor.GRAY + "'" + knownItem + "' is already in the lore library.");
+            logger.debug("Library: " + player.getName() + " placed a copy of lore item '" + knownItem + "' - not re-catalogued");
+            return;
+        }
+
         // Books RVNKLore mints itself carry an empty title and author; the name lives only in
         // the item's custom name. Treat a blank title as missing and fall back to that name.
         String displayName = bookMeta.hasDisplayName() ? bookMeta.getDisplayName() : null;
@@ -81,6 +91,11 @@ public class LecternBookLoreHandler extends DefaultLoreHandler {
         }
 
         createLibraryEntry(player, block, bookMeta, bookTitle);
+    }
+
+    /** Whether a book is a copy of an item already in the catalogue: it carries a non-blank RVNKLore item name. */
+    static boolean isCataloguedCopy(String loreItemName) {
+        return loreItemName != null && !loreItemName.isBlank();
     }
 
     /**
