@@ -37,6 +37,17 @@ public class BossKillLoreHandler extends DefaultLoreHandler {
 
     private static final double PARTICIPANT_RADIUS = 100.0;
 
+    /**
+     * A boss carrying this scoreboard tag makes no lore entry and no broadcast when it dies (#2546): quest and show
+     * bosses that are killed again and again (a repeatable sealed boss) would fill the lore list with "Wither Slain".
+     */
+    public static final String NO_LORE_TAG = "rvnk_no_lore";
+
+    /** Whether a dead boss should be recorded: a boss type, and not tagged {@link #NO_LORE_TAG}. */
+    static boolean records(EntityType type, Set<String> tags) {
+        return BOSS_TYPES.contains(type) && (tags == null || !tags.contains(NO_LORE_TAG));
+    }
+
     public BossKillLoreHandler(RVNKLore plugin) {
         super(plugin);
     }
@@ -50,7 +61,7 @@ public class BossKillLoreHandler extends DefaultLoreHandler {
     public void onEntityDeath(EntityDeathEvent event) {
         try {
             LivingEntity entity = event.getEntity();
-            if (!BOSS_TYPES.contains(entity.getType())) {
+            if (!records(entity.getType(), entity.getScoreboardTags())) {
                 return;
             }
 

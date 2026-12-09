@@ -13,6 +13,9 @@ import org.fourz.RVNKLore.lore.LoreType;
 import org.fourz.RVNKLore.util.LecternSignUtil;
 import org.fourz.rvnkcore.util.log.LogManager;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * Designates a lectern as a lore-cataloguing "library lectern".
  *
@@ -36,6 +39,11 @@ public class HandlerSignLibrary extends DefaultLoreHandler {
      */
     private static final String REJECTED_HEADER = ChatColor.RED + "[!Library]";
     private final LogManager logger;
+
+    /** Window in which a repeat designation line for the same sign block is suppressed. */
+    static final long ANNOUNCE_WINDOW_MS = 2000L;
+    /** Sign block key to the time the designation line last went out. Main thread only. */
+    private final Map<String, Long> lastAnnounced = new HashMap<>();
 
     public HandlerSignLibrary(RVNKLore plugin) {
         super(plugin);
@@ -71,10 +79,43 @@ public class HandlerSignLibrary extends DefaultLoreHandler {
             return;
         }
 
+        // Read the designation BEFORE this edit is applied: the block state still holds the old text.
+        boolean alreadyDesignated = LecternSignUtil.isLibraryLectern(attached);
+
         event.setLine(0, ChatColor.DARK_BLUE + "[" + ChatColor.BLUE + "Library" + ChatColor.DARK_BLUE + "]");
-        player.sendMessage(ChatColor.GREEN
-            + "This lectern now catalogs written books placed on it as lore (subject to approval).");
-        logger.debug("Library lectern designated by " + player.getName() + " at " + block.getLocation());
+
+        String key = locationKey(block);
+        long now = System.currentTimeMillis();
+        if (shouldAnnounce(alreadyDesignated, lastAnnounced.get(key), now)) {
+            lastAnnounced.put(key, now);
+            lastAnnounced.values().removeIf(at -> now - at > ANNOUNCE_WINDOW_MS);
+            player.sendMessage(ChatColor.GREEN
+                + "This lectern now catalogs written books placed on it as lore (subject to approval).");
+        }
+        logger.debug("Library lectern designated by " + player.getName() + " at " + block.getLocation()
+            + (alreadyDesignated ? " (already designated)" : ""));
+    }
+
+    /**
+     * Decide whether to send the designation line for one sign edit.
+     *
+     * <p>The line was seen twice for one interaction on Event. It now goes out only when the
+     * edit changes the lectern from plain to library, and at most once per sign block in
+     * {@link #ANNOUNCE_WINDOW_MS}. A re-edit of a sign that already designates the lectern, or
+     * a second SignChangeEvent for the same sign, stays quiet.</p>
+     *
+     * @param alreadyDesignated the lectern carried a {@code [Library]} sign before this edit
+     * @param lastAnnouncedAt   when the line last went out for this sign block, or null
+     * @param now               the current time in milliseconds
+     */
+    static boolean shouldAnnounce(boolean alreadyDesignated, Long lastAnnouncedAt, long now) {
+        if (alreadyDesignated) return false;
+        return lastAnnouncedAt == null || now - lastAnnouncedAt > ANNOUNCE_WINDOW_MS;
+    }
+
+    private static String locationKey(Block block) {
+        return (block.getWorld() != null ? block.getWorld().getName() : "?")
+            + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
     }
 
     @Override

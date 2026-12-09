@@ -2,6 +2,7 @@ package org.fourz.RVNKLore.handler.event;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Lectern;
@@ -66,19 +67,78 @@ public class LecternBookLoreHandler extends DefaultLoreHandler {
         if (!LecternSignUtil.isLibraryLectern(block)) return;
 
         BookMeta bookMeta = (BookMeta) itemInHand.getItemMeta();
-        if (bookMeta == null || bookMeta.getTitle() == null) return;
+        if (bookMeta == null) return;
 
-        createLibraryEntry(player, block, bookMeta);
+        // A copy of a book already in the catalogue (minted by RVNKLore, so it carries the item tag) is
+        // not a new player book (#2548): no duplicate entry, no player as author, no FIRST DISCOVERY.
+        String knownItem = bookMeta.getPersistentDataContainer().get(
+            new org.bukkit.NamespacedKey(plugin, "lore_item_name"), org.bukkit.persistence.PersistentDataType.STRING);
+        if (isCataloguedCopy(knownItem)) {
+            player.sendMessage(ChatColor.GRAY + "'" + knownItem + "' is already in the lore library.");
+            logger.debug("Library: " + player.getName() + " placed a copy of lore item '" + knownItem + "' - not re-catalogued");
+            return;
+        }
+
+        // Books RVNKLore mints itself carry an empty title and author; the name lives only in
+        // the item's custom name. Treat a blank title as missing and fall back to that name.
+        String displayName = bookMeta.hasDisplayName() ? bookMeta.getDisplayName() : null;
+        String bookTitle = resolveBookTitle(bookMeta.getTitle(), displayName);
+        if (bookTitle == null) {
+            player.sendMessage(ChatColor.RED + "This book has no title, so the library cannot catalog it. "
+                + "Sign the book or give it a name, then place it again.");
+            logger.debug("Library book from " + player.getName() + " has no title or custom name - not catalogued");
+            return;
+        }
+
+        createLibraryEntry(player, block, bookMeta, bookTitle);
     }
 
-    private void createLibraryEntry(Player player, Block lecternBlock, BookMeta bookMeta) {
-        String bookTitle = bookMeta.getTitle();
-        String bookAuthor = bookMeta.getAuthor();
-        List<String> pages = bookMeta.getPages();
+    /** Whether a book is a copy of an item already in the catalogue: it carries a non-blank RVNKLore item name. */
+    static boolean isCataloguedCopy(String loreItemName) {
+        return loreItemName != null && !loreItemName.isBlank();
+    }
+
+    /**
+     * Pick the title to catalog a book under.
+     *
+     * @param metaTitle   the book's own title (may be null or blank on books RVNKLore minted)
+     * @param displayName the item's custom name, colour codes allowed (may be null)
+     * @return the book title, else the colour-stripped custom name, else null when both are blank
+     */
+    static String resolveBookTitle(String metaTitle, String displayName) {
+        if (metaTitle != null && !metaTitle.isBlank()) {
+            return metaTitle;
+        }
+        if (displayName != null) {
+            String stripped = ChatColor.stripColor(displayName);
+            if (stripped != null && !stripped.isBlank()) {
+                return stripped.trim();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return the book's author, or the player's name when the author is null or blank
+     */
+    static String resolveBookAuthor(String metaAuthor, String playerName) {
+        if (metaAuthor != null && !metaAuthor.isBlank()) {
+            return metaAuthor;
+        }
+        return playerName;
+    }
+
+    /**
+     * Build the library lore entry for a book. Package-private and free of Bukkit server
+     * calls so a unit test can check the stored payload, including the pages (#1501).
+     */
+    static LoreEntry buildLibraryEntry(Player player, Location lecternLocation, String bookTitle,
+                                       String bookAuthor, List<String> pages, LocalDateTime placedAt) {
+        List<String> safePages = pages != null ? pages : List.of();
 
         // Build description from book pages
         StringBuilder description = new StringBuilder();
-        for (String page : pages) {
+        for (String page : safePages) {
             if (description.length() > 0) description.append(" ");
             description.append(ChatColor.stripColor(page));
             if (description.length() >= MAX_DESCRIPTION_LENGTH) break;
@@ -93,7 +153,7 @@ public class LecternBookLoreHandler extends DefaultLoreHandler {
 
         LoreEntry entry = LoreEntry.createLocationLore(
             entryName, description.toString(), LoreType.ITEM,
-            lecternBlock.getLocation(), player
+            lecternLocation, player
         );
 
         // Library entries are ITEM-type lore; the lore_item insert requires a material.
@@ -103,11 +163,21 @@ public class LecternBookLoreHandler extends DefaultLoreHandler {
         entry.addMetadata("sub_type", "library_book");
         entry.addMetadata("book_title", bookTitle);
         if (bookAuthor != null) entry.addMetadata("book_author", bookAuthor);
-        entry.addMetadata("page_count", String.valueOf(pages.size()));
+        entry.addMetadata("page_count", String.valueOf(safePages.size()));
         entry.addMetadata("source", "lectern");
-        entry.addMetadata("placed_at", DATETIME_SHORT_FMT.format(LocalDateTime.now(ZoneId.systemDefault())));
+        entry.addMetadata("placed_at", DATETIME_SHORT_FMT.format(placedAt));
         entry.addMetadata("player_uuid", player.getUniqueId().toString());
         entry.addMetadata("player_name", player.getName());
+        // The page text goes to lore_item.item_properties.pages, like a minted book (#1501).
+        entry.setBookPages(safePages);
+        return entry;
+    }
+
+    private void createLibraryEntry(Player player, Block lecternBlock, BookMeta bookMeta, String bookTitle) {
+        String bookAuthor = resolveBookAuthor(bookMeta.getAuthor(), player.getName());
+        String entryName = bookTitle + " by " + bookAuthor;
+        LoreEntry entry = buildLibraryEntry(player, lecternBlock.getLocation(), bookTitle, bookAuthor,
+            bookMeta.getPages(), LocalDateTime.now(ZoneId.systemDefault()));
 
         boolean autoApprove = plugin.getConfigManager().getConfig()
             .getBoolean("library.signs.auto_approve", false);

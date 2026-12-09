@@ -83,10 +83,11 @@ public class DiscoveryListener implements Listener {
      * - locationExactIndex: entries by exact coords (block-break O(1) lookup)
      */
     private void buildLocationCache() {
-        locationLoreCache.clear();
-        locationExactIndex.clear();
+        // Build into new maps and swap them in at the end, so one bad entry cannot leave the caches half empty (#2518).
+        Map<String, List<LoreEntry>> byWorld = new java.util.HashMap<>();
+        Map<String, LoreEntry> exact = new java.util.HashMap<>();
 
-        int count = 0;
+        int count = 0, skipped = 0;
         // Entries that HAVE coordinates but whose world is not loaded. Counted rather than ignored:
         // a landmark that cannot be discovered because its world never came up is invisible
         // otherwise, and that silence is what made #1953 cost a QA session to find.
@@ -94,17 +95,27 @@ public class DiscoveryListener implements Listener {
 
         List<LoreEntry> entries = loreManager.getAllLoreEntriesSync();
         for (LoreEntry entry : entries) {
-            if (entry.getLocation() == null || entry.getLocation().getWorld() == null) {
-                if (entry.hasUnresolvedLocation()) {
-                    pendingByWorld.merge(entry.getDeferredWorldName(), 1, Integer::sum);
+            try {
+                Location loc = entry.getLocation();                 // re-defers an entry whose world unloaded
+                if (loc == null || loc.getWorld() == null) {
+                    if (entry.hasUnresolvedLocation()) {
+                        pendingByWorld.merge(entry.getDeferredWorldName(), 1, Integer::sum);
+                    }
+                    continue;
                 }
-                continue;
+                String world = loc.getWorld().getName();
+                byWorld.computeIfAbsent(world, k -> new ArrayList<>()).add(entry);
+                exact.put(getLocationKey(loc), entry);
+                count++;
+            } catch (RuntimeException e) {
+                skipped++;
             }
-            String world = entry.getLocation().getWorld().getName();
-            locationLoreCache.computeIfAbsent(world, k -> new ArrayList<>()).add(entry);
-            locationExactIndex.put(getLocationKey(entry.getLocation()), entry);
-            count++;
         }
+        locationLoreCache.clear();
+        locationLoreCache.putAll(byWorld);
+        locationExactIndex.clear();
+        locationExactIndex.putAll(exact);
+        if (skipped > 0) logger.warning("Location cache: skipped " + skipped + " lore entries whose location could not be read");
 
         logger.debug("Built location cache: " + count + " entries across " + locationLoreCache.size() + " worlds");
 
