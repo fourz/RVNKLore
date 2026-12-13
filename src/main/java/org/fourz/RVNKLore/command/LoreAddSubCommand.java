@@ -49,6 +49,7 @@ public class LoreAddSubCommand implements SubCommand {
         // Require at least type and name
         if (args.length < 2) {
             sender.sendMessage(ChatColor.RED + "\u25b6 Usage: /lore add <type> <name> [--desc <text>] [--at <x> <y> <z>] [--world <name>] [--approve]");
+            sender.sendMessage(ChatColor.RED + "\u25b6 HEAD from console: /lore add HEAD <name> --mob <entity> | --texture <base64> --desc <text> [--approve]");
             return true;
         }
 
@@ -70,8 +71,34 @@ public class LoreAddSubCommand implements SubCommand {
             return true;
         }
 
-        // ITEM and HEAD types require a player (need item in hand)
-        if (!isPlayer && (type == LoreType.ITEM || type == LoreType.HEAD)) {
+        // HEAD without an item in hand (#2601): --mob <entity> or --texture <base64>, so console and
+        // automation can create a head entry. Pre-scan here; the main flag loop skips these tokens.
+        String headMob = null;
+        String headTexture = null;
+        for (int i = 1; i < args.length - 1; i++) {
+            if ("--mob".equalsIgnoreCase(args[i])) headMob = args[i + 1];
+            if ("--texture".equalsIgnoreCase(args[i])) headTexture = args[i + 1];
+        }
+        boolean headFromFlags = type == LoreType.HEAD && (headMob != null || headTexture != null);
+        if (headMob != null && headTexture != null) {
+            sender.sendMessage(ChatColor.RED + "\u2716 Use --mob or --texture, not both.");
+            return true;
+        }
+        if (headMob != null) {
+            try {
+                headMob = org.bukkit.entity.EntityType.valueOf(headMob.toUpperCase()).name();
+            } catch (IllegalArgumentException e) {
+                sender.sendMessage(ChatColor.RED + "\u2716 Unknown entity type for --mob: " + headMob);
+                return true;
+            }
+        }
+        if (headTexture != null && !headTexture.matches("[A-Za-z0-9+/=]{20,4096}")) {
+            sender.sendMessage(ChatColor.RED + "\u2716 --texture must be a base64 skin texture value.");
+            return true;
+        }
+
+        // ITEM and HEAD types require a player (need item in hand), unless HEAD names its head by flag
+        if (!isPlayer && (type == LoreType.ITEM || (type == LoreType.HEAD && !headFromFlags))) {
             sender.sendMessage(ChatColor.RED + "\u2716 " + type.name() + " type requires a player (item in hand needed).");
             return true;
         }
@@ -154,6 +181,11 @@ public class LoreAddSubCommand implements SubCommand {
             if ("--approve".equalsIgnoreCase(args[i])) {
                 parsingDesc = false;
                 autoApprove = true;
+                continue;
+            }
+            if ("--mob".equalsIgnoreCase(args[i]) || "--texture".equalsIgnoreCase(args[i])) {
+                parsingDesc = false;
+                i += 1; // value read in the pre-scan above
                 continue;
             }
             if (parsingDesc) {
@@ -277,9 +309,21 @@ public class LoreAddSubCommand implements SubCommand {
             entry.setLocation(player.getLocation());
         }
 
-        // If player has item in hand and type is HEAD, get NBT data
-        if (type == LoreType.HEAD && player != null &&
+        // HEAD named by flag (#2601): the head handler builds the item from this metadata.
+        if (headFromFlags) {
+            entry.setNbtData("{}");
+            if (headMob != null) {
+                entry.addMetadata(org.fourz.RVNKLore.handler.CommonHeadHandler.META_HEAD_TYPE,
+                        org.fourz.RVNKLore.handler.CommonHeadHandler.TYPE_MOB);
+                entry.addMetadata(org.fourz.RVNKLore.handler.CommonHeadHandler.META_MOB_TYPE, headMob);
+            } else {
+                entry.addMetadata(org.fourz.RVNKLore.handler.CommonHeadHandler.META_HEAD_TYPE,
+                        org.fourz.RVNKLore.handler.CommonHeadHandler.TYPE_CUSTOM);
+                entry.addMetadata(org.fourz.RVNKLore.handler.CommonHeadHandler.META_TEXTURE_DATA, headTexture);
+            }
+        } else if (type == LoreType.HEAD && player != null &&
             player.getInventory().getItemInMainHand() != null) {
+            // If player has item in hand and type is HEAD, get NBT data
             entry.setNbtData("{}");
         }
 

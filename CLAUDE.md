@@ -355,6 +355,8 @@ All integrations are optional — plugin runs fully without any of them:
 > **Forced votes are not real votes.** VotingPlugin's `av vote` builds its event with `realVote=false`, so
 > rewards skip it. To QA the reward path, set `voting.rewardTestVotes: true` on Dev for one vote, then back
 > to false (1.0.149). Rewarded test votes and an empty HEAD pool log at WARNING.
+> **HEAD entries from console (1.0.150):** `/lore add HEAD <name> --mob <entity> | --texture <base64> --desc <text> [--approve]`.
+> Without either flag, HEAD still needs a player holding the item.
 
 > **Citizens: removed in #2216 (1.0.140).** The `integration/citizens.disabled/` stub was never excluded from compilation — the `.disabled` directory name did not stop javac, so `CitizensIntegration` was compiled in and ran on every enable. #2216 deleted the stub, its `citizens-main` dependency and its `citizens:` config block. NPC collection vendors are not supported. They can return on the RVNK NPC bridge (#2213).
 
