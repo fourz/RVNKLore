@@ -229,7 +229,7 @@ org.fourz.RVNKLore
 │   ├── placeholder/                 # PlaceholderAPI expansion
 │   ├── preferences/                 # PlayerPreferencesService integration
 │   ├── rvnkworlds/                  # RVNKWorlds world lifecycle listener
-│   └── votingplugin/                # VotingPlugin rewards
+│   └── vote/                        # Vote rewards on RVNKCore RvnkVoteEvent (#2601)
 ├── util/
 │   ├── UtilityManager.java
 │   ├── DiagnosticUtil.java
@@ -341,9 +341,17 @@ All integrations are optional — plugin runs fully without any of them:
 | Dynmap | `DynmapIntegration` | Map markers for lore locations |
 | Discord | `CollectionWebhookListener` | Collection completion webhooks |
 | PlaceholderAPI | `RVNKLorePlaceholderExpansion` | `%rvnklore_*%` placeholders |
-| VotingPlugin | `VotingPluginIntegration` | Vote reward items |
+| Votes (RVNKCore `IVoteService`) | `VoteRewardListener` | HEAD drop + `voting.milestones` lore items on `RvnkVoteEvent` |
 | GriefPrevention | `GriefPreventionIntegration` | Claim-based lore protection |
 | RVNKWorlds | `WorldLifecycleListener` | World load/unload events |
+
+> **Votes: RVNKCore only (#2601, 1.0.148).** RVNKLore never references VotingPlugin. It listens for
+> RVNKCore's `RvnkVoteEvent` and reads `IVoteService`; it needs RVNKCore 1.5.144 or later. The old
+> reflection `VotingPluginIntegration` listened for `VotingPluginEvent`, a class VotingPlugin 7.1.1 does
+> not have, so the HEAD drop silently stopped on 7.1.1. `voting.milestones` is a list of
+> `{id, total, item, message}`: a lore item on the vote that reaches an all-time total, once per player
+> (player PDC `vote_milestones_paid`, per server), never back-paid. A server with an older config.yml has
+> no `milestones:` key, which means none.
 
 > **Citizens: removed in #2216 (1.0.140).** The `integration/citizens.disabled/` stub was never excluded from compilation — the `.disabled` directory name did not stop javac, so `CitizensIntegration` was compiled in and ran on every enable. #2216 deleted the stub, its `citizens-main` dependency and its `citizens:` config block. NPC collection vendors are not supported. They can return on the RVNK NPC bridge (#2213).
 

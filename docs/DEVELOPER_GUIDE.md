@@ -26,7 +26,7 @@ The `rvnklore:lore_entry_id` PersistentData key is the canonical contract for as
 |-------|--------------|-------|
 | `LoreItemTagSubCommand` | `/lore item tag` | Tags held item with entry UUID |
 | `LoreBookManager` | Book generation | Lore books written by the book system |
-| `VotingPluginIntegration` | Vote reward items | Reward items stamped on vote trigger |
+| `VoteRewardListener` | Vote reward items | HEAD reward stamped on `RvnkVoteEvent` (#2601) |
 
 ### Readers (where the key is CONSUMED)
 
