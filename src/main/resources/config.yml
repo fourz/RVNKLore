@@ -219,6 +219,8 @@ discord:
 voting:
   # Award a random approved HEAD lore entry to players when they vote (RvnkVoteEvent, #2601)
   headsEnabled: true
+  # QA only: also reward forced votes (VotingPlugin's `av vote` sends realVote=false). Keep false.
+  rewardTestVotes: false
   # Lore item at an all-time vote total, once per player, on the vote that reaches it (#2601).
   # Not back-paid to players already past the total. Item = lore item name or numeric id.
   # Existing servers keep their config.yml: add this block there by hand.

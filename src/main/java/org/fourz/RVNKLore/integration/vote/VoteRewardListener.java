@@ -65,9 +65,16 @@ public class VoteRewardListener implements Listener {
 
     @EventHandler
     public void onVote(RvnkVoteEvent e) {
-        if (!e.isRealVote()) return;
+        // VotingPlugin's `av vote` admin command always sends realVote=false (7.1.1 bytecode, #2601).
+        // voting.rewardTestVotes lets QA prove the reward path with a forced vote. Default false.
+        boolean testVote = !e.isRealVote();
+        if (testVote && !plugin.getConfig().getBoolean("voting.rewardTestVotes", false)) return;
         Player player = Bukkit.getPlayer(e.getPlayerUuid());
         if (player == null || !player.isOnline()) return;
+        if (testVote) {
+            // WARNING level on purpose: servers often run RVNKLore at WARNING, and QA reads this line.
+            logger.warning("Test vote rewarded for " + player.getName() + " (voting.rewardTestVotes=true; set it back to false)");
+        }
 
         if (plugin.getConfig().getBoolean("voting.headsEnabled", true)) {
             giveHead(player);
@@ -88,7 +95,7 @@ public class VoteRewardListener implements Listener {
                     .filter(x -> x.isApproved() && x.getType() == LoreType.HEAD)
                     .toList();
             if (heads.isEmpty()) {
-                logger.debug("No approved HEAD entries for vote reward");
+                logger.warning("Vote HEAD reward skipped: no approved HEAD lore entries on this server");
                 return;
             }
             LoreEntry chosen = heads.get(random.nextInt(heads.size()));
@@ -106,6 +113,9 @@ public class VoteRewardListener implements Listener {
                 // Entry id is not a UUID: nothing to record.
             }
             player.sendMessage("\u00a7aVote reward: \u00a7e" + chosen.getName());
+            if (plugin.getConfig().getBoolean("voting.rewardTestVotes", false)) {
+                logger.warning("Vote HEAD '" + chosen.getName() + "' given to " + player.getName());
+            }
             logger.debug("Vote HEAD '" + chosen.getName() + "' given to " + player.getName());
         } catch (Exception ex) {
             logger.warning("Vote head reward failed: " + ex.getMessage());
