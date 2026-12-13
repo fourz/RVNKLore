@@ -34,6 +34,14 @@ public class LoreReloadSubCommand implements SubCommand {
         
         sender.sendMessage(ChatColor.GREEN + "Configuration reloaded.");
 
+        // voting.milestones is parsed once into the vote listener; re-read it here, or a
+        // milestone change needs a restart (#2604).
+        org.fourz.RVNKLore.integration.vote.VoteRewardListener votes = plugin.getVoteRewardListener();
+        if (votes != null) {
+            votes.reload();
+            sender.sendMessage(ChatColor.GREEN + "Vote milestones reloaded: " + votes.getMilestones().all().size());
+        }
+
         // #1828: surface the active mode. It is already applied at this point (config re-read above);
         // full<->quiet is hot, switching to off needs a restart (registration happens in onEnable).
         LoreMode mode = plugin.getConfigManager().getMode();

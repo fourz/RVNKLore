@@ -149,7 +149,11 @@ public class VoteRewardListener implements Listener {
             String text = ms.message() != null ? ms.message().replace("{item}", ms.item())
                     : "\u00a7aVote milestone (" + ms.total() + " votes): \u00a7e" + ms.item();
             player.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', text));
-            logger.info("Vote milestone " + ms.id() + " paid to " + player.getName());
+            if (plugin.getConfig().getBoolean("voting.rewardTestVotes", false)) {
+                logger.warning("Vote milestone " + ms.id() + " paid to " + player.getName());
+            } else {
+                logger.info("Vote milestone " + ms.id() + " paid to " + player.getName());
+            }
         }));
     }
 
