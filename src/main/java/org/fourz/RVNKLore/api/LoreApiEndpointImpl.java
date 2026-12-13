@@ -782,8 +782,11 @@ public class LoreApiEndpointImpl implements ILoreApiService {
                 ItemProperties props = opt.get();
                 List<String> warnings = new ArrayList<>();
                 ItemPropertiesDTO before = ItemPropertiesDTO.from(props);
+                String itemModelBefore = props.getItemModel();
                 applyBodyToProps(props, body, warnings);
-                if (ItemPropertiesDTO.from(props).equals(before)) {
+                // The DTO has no itemModel, so compare it separately, or an itemModel-only PUT
+                // reads as a no-op and is never saved (#2614).
+                if (isNoChange(before, itemModelBefore, props)) {
                     // No-op PUT: return the current state and burn no version (#2036).
                     Map<String, Object> unchanged = itemToMap(props);
                     unchanged.put("no_change", true);
@@ -916,6 +919,12 @@ public class LoreApiEndpointImpl implements ILoreApiService {
     private static final Set<String> UPDATABLE_ITEM_KEYS = Set.of(
             "name", "material", "rarity", "lore", "lore_text", "pages", "enchantments",
             "enchantmentTier", "glow", "customModelData", "skullTexture", "itemType", "itemModel");
+
+    /** True when a PUT changed nothing that is stored: the DTO fields and the itemModel (#2614). */
+    static boolean isNoChange(ItemPropertiesDTO before, String itemModelBefore, ItemProperties after) {
+        return ItemPropertiesDTO.from(after).equals(before)
+            && java.util.Objects.equals(itemModelBefore, after.getItemModel());
+    }
 
     private void applyBodyToProps(ItemProperties p, Map<String, Object> body, List<String> warnings) {
         for (String key : body.keySet()) {
