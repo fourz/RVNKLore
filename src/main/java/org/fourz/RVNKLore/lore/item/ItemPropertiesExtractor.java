@@ -46,6 +46,9 @@ public final class ItemPropertiesExtractor {
             if (meta.hasCustomModelData()) {
                 props.setCustomModelData(meta.getCustomModelData());
             }
+            if (meta.hasItemModel()) {
+                props.setItemModel(meta.getItemModel().toString());  // #2614
+            }
             Map<Enchantment, Integer> enchants = meta.getEnchants();
             if (enchants != null && !enchants.isEmpty()) {
                 props.setEnchantments(new HashMap<>(enchants));

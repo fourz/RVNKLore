@@ -633,7 +633,7 @@ public class ItemRepository implements IItemRepository {
      */
     private static final List<String> MANAGED_PROPERTY_KEYS = List.of(
         "lore_text", "is_glow", "skull_texture", "pages", "custom_model_data",
-        "enchantments", "enchantment_tier");
+        "enchantments", "enchantment_tier", "item_model");
 
     @SuppressWarnings("unchecked")
     private String buildItemPropertiesJson(ItemProperties properties) {
@@ -667,6 +667,10 @@ public class ItemRepository implements IItemRepository {
         }
         if (properties.getSkullTexture() != null) {
             jsonProps.put("skull_texture", properties.getSkullTexture());
+        }
+        // item_model (#2614): stored in item_properties only; no schema change.
+        if (properties.getItemModel() != null) {
+            jsonProps.put("item_model", properties.getItemModel());
         }
         if (properties.getPages() != null && !properties.getPages().isEmpty()) {
             jsonProps.put("pages", properties.getPages());
@@ -1896,6 +1900,10 @@ public class ItemRepository implements IItemRepository {
 
                     if (jsonProps.containsKey("skull_texture")) {
                         props.setSkullTexture((String) jsonProps.get("skull_texture"));
+                    }
+
+                    if (jsonProps.get("item_model") instanceof String im) {
+                        props.setItemModel(im);
                     }
 
                     if (jsonProps.containsKey("lore_text")) {

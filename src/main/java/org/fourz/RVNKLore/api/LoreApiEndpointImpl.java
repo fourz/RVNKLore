@@ -666,6 +666,13 @@ public class LoreApiEndpointImpl implements ILoreApiService {
                 if (Boolean.TRUE.equals(body.get("glow"))) props.setGlow(true);
                 Integer cmd = asInt(body.get("customModelData"));
                 if (cmd != null && cmd > 0) props.setCustomModelData(cmd);
+                // item_model (#2614), e.g. "mickyhats:raven_hat" or "raven_hat".
+                String itemModel = asString(body.get("itemModel"));
+                if (itemModel != null && !itemModel.isBlank()) {
+                    String n = org.fourz.RVNKLore.lore.item.ItemModels.normalize(itemModel);
+                    if (n != null) props.setItemModel(n);
+                    else warnings.add("Invalid itemModel ignored: " + itemModel);
+                }
                 // Head texture (#1914). Validate at mint so a bad blob fails here, not as a blank head.
                 String skullTexture = asString(body.get("skullTexture"));
                 if (skullTexture != null && !skullTexture.isBlank()) {
@@ -908,7 +915,7 @@ public class LoreApiEndpointImpl implements ILoreApiService {
      *  burned a version while changing nothing (#2036). */
     private static final Set<String> UPDATABLE_ITEM_KEYS = Set.of(
             "name", "material", "rarity", "lore", "lore_text", "pages", "enchantments",
-            "enchantmentTier", "glow", "customModelData", "skullTexture", "itemType");
+            "enchantmentTier", "glow", "customModelData", "skullTexture", "itemType", "itemModel");
 
     private void applyBodyToProps(ItemProperties p, Map<String, Object> body, List<String> warnings) {
         for (String key : body.keySet()) {
@@ -941,6 +948,16 @@ public class LoreApiEndpointImpl implements ILoreApiService {
         if (body.containsKey("glow")) p.setGlow(Boolean.TRUE.equals(body.get("glow")));
         Integer cmd = asInt(body.get("customModelData"));
         if (cmd != null) p.setCustomModelData(cmd);
+        // item_model (#2614): null/empty clears it; an invalid id is dropped with a warning.
+        if (body.containsKey("itemModel")) {
+            String im = asString(body.get("itemModel"));
+            if (im == null || im.isBlank()) {
+                p.setItemModel(null);
+            } else {
+                String n = org.fourz.RVNKLore.lore.item.ItemModels.normalize(im);
+                if (n != null) p.setItemModel(n); else warnings.add("Invalid itemModel ignored: " + im);
+            }
+        }
         // Head texture (#1914). An explicit null/empty clears it, matching how the other nullable
         // fields behave on PUT; anything else must decode to a real skin URL or it is dropped with
         // a warning rather than stored as something that will render blank.
@@ -976,6 +993,7 @@ public class LoreApiEndpointImpl implements ILoreApiService {
         m.put("rarity", dto.rarity());
         m.put("obtainable", dto.obtainable());
         m.put("customModelData", dto.customModelData());
+        m.put("itemModel", props.getItemModel());  // #2614
         m.put("loreEntryId", dto.loreEntryId());
         m.put("lore", dto.lore());
         m.put("pages", dto.pages());

@@ -22,6 +22,8 @@ public class ItemProperties {
     private ItemType type = ItemType.STANDARD;  // Default to standard type
     private boolean isGlow = false;
     private String skullTexture;
+    /** minecraft:item_model id, e.g. mickyhats:raven_hat (#2614). Null = none. */
+    private String itemModel;
     private String createdBy;
     private boolean obtainable = true;
     private String rarity = "COMMON";
@@ -97,6 +99,16 @@ public class ItemProperties {
      */
     public int getCustomModelData() {
         return customModelData != null ? customModelData : 0;
+    }
+
+    /** @return the item_model id (#2614), or null */
+    public String getItemModel() {
+        return itemModel;
+    }
+
+    public ItemProperties setItemModel(String itemModel) {
+        this.itemModel = itemModel;
+        return this;
     }
 
     public ItemProperties setCustomModelData(Integer customModelData) {

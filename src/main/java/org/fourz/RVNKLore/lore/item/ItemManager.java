@@ -362,6 +362,7 @@ public class ItemManager implements IItemService, ILoreItemResolver {
                         fallbackMeta.setLore(properties.getLore());
                     }
                     fallbackMeta.setCustomModelData(properties.getCustomModelData());
+                    ItemModels.apply(fallbackMeta, properties.getItemModel());  // #2614
                     fallback.setItemMeta(fallbackMeta);
                 }
                 return fallback;
@@ -424,6 +425,7 @@ public class ItemManager implements IItemService, ILoreItemResolver {
                     if (properties.getCustomModelData() > 0) {
                         meta.setCustomModelData(properties.getCustomModelData());
                     }
+                    ItemModels.apply(meta, properties.getItemModel());  // #2614: item_model hats
                     // #1843: honour the glow flag. It was persisted and round-tripped through the DTO
                     // but never reached the ItemStack, so glow:true was inert on every STANDARD item.
                     // Rarity-driven glint stays book-only (BookRarity/LoreBookManager) — this is the
