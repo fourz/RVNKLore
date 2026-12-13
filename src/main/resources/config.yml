@@ -217,8 +217,16 @@ discord:
     # Example: 'https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN'
 
 voting:
-  # Award a random approved HEAD lore entry to players when they vote
+  # Award a random approved HEAD lore entry to players when they vote (RvnkVoteEvent, #2601)
   headsEnabled: true
+  # Lore item at an all-time vote total, once per player, on the vote that reaches it (#2601).
+  # Not back-paid to players already past the total. Item = lore item name or numeric id.
+  # Existing servers keep their config.yml: add this block there by hand.
+  milestones: []
+  #  - id: votes_10
+  #    total: 10
+  #    item: "Field Notes"
+  #    message: "&aTen votes! Here is &eField Notes&a."
 
 landmarks:
   signs:

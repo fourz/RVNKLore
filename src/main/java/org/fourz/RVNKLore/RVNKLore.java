@@ -33,7 +33,7 @@ import org.fourz.RVNKLore.achievement.AchievementManager;
 import org.fourz.RVNKLore.gui.GuiListener;
 import org.fourz.RVNKLore.integration.placeholder.RVNKLorePlaceholderExpansion;
 import org.fourz.RVNKLore.integration.dynmap.DynmapIntegration;
-import org.fourz.RVNKLore.integration.votingplugin.VotingPluginIntegration;
+import org.fourz.RVNKLore.integration.vote.VoteRewardListener;
 import org.fourz.RVNKLore.integration.griefprevention.GriefPreventionIntegration;
 import org.fourz.RVNKLore.integration.rvnkworlds.WorldLifecycleListener;
 import org.fourz.RVNKLore.integration.discord.DiscordWebhookManager;
@@ -74,8 +74,8 @@ public class RVNKLore extends JavaPlugin {
     // Dynmap integration
     private DynmapIntegration dynmapIntegration = null;
 
-    // VotingPlugin integration
-    private VotingPluginIntegration votingPluginIntegration = null;
+    // Vote rewards on RVNKCore's IVoteService (#2601)
+    private VoteRewardListener voteRewardListener = null;
 
     // GriefPrevention integration
     private GriefPreventionIntegration gpIntegration = null;
@@ -230,8 +230,8 @@ public class RVNKLore extends JavaPlugin {
         // Register Dynmap integration if available
         registerDynmap();
 
-        // Register VotingPlugin integration if available
-        registerVotingPlugin();
+        // Vote rewards: listens for RVNKCore's RvnkVoteEvent (#2601)
+        registerVoteRewards();
 
         // Register GriefPrevention integration if available
         registerGriefPrevention();
@@ -485,45 +485,20 @@ public class RVNKLore extends JavaPlugin {
     }
 
     /**
-     * Registers VotingPlugin integration if VotingPlugin is available.
-     * Also registers as event listener for late VotingPlugin loading.
+     * Registers vote rewards on RVNKCore's RvnkVoteEvent (#2601). RVNKLore no longer references
+     * VotingPlugin; with no VotingPlugin the event simply never fires.
      */
-    private void registerVotingPlugin() {
-        votingPluginIntegration = new VotingPluginIntegration(this);
-        getServer().getPluginManager().registerEvents(votingPluginIntegration, this);
-        if (votingPluginIntegration.activate()) {
-            logger.info("VotingPlugin integration enabled - vote rewards active");
-        } else {
-            logger.debug("VotingPlugin not available - vote reward support disabled");
-        }
+    private void registerVoteRewards() {
+        voteRewardListener = new VoteRewardListener(this);
+        getServer().getPluginManager().registerEvents(voteRewardListener, this);
+        logger.info("Vote rewards registered (RvnkVoteEvent): heads="
+                + getConfig().getBoolean("voting.headsEnabled", true)
+                + ", milestones=" + voteRewardListener.getMilestones().all().size());
     }
 
-    /**
-     * Cleans up VotingPlugin integration.
-     */
-    private void unregisterVotingPlugin() {
-        if (votingPluginIntegration != null) {
-            votingPluginIntegration.cleanup();
-            votingPluginIntegration = null;
-        }
-    }
-
-    /**
-     * Get the VotingPlugin integration instance.
-     *
-     * @return The VotingPlugin integration, or null if not registered
-     */
-    public VotingPluginIntegration getVotingPluginIntegration() {
-        return votingPluginIntegration;
-    }
-
-    /**
-     * Checks if VotingPlugin integration is active and available.
-     *
-     * @return true if VotingPlugin is loaded and vote API is accessible
-     */
-    public boolean isVotingPluginAvailable() {
-        return votingPluginIntegration != null && votingPluginIntegration.isEnabled();
+    /** The vote reward listener, or null before enable. */
+    public VoteRewardListener getVoteRewardListener() {
+        return voteRewardListener;
     }
 
     /**
@@ -686,8 +661,7 @@ public class RVNKLore extends JavaPlugin {
         // Cleanup Dynmap integration
         unregisterDynmap();
 
-        // Cleanup VotingPlugin integration
-        unregisterVotingPlugin();
+        voteRewardListener = null;
 
         // Cleanup GriefPrevention integration
         unregisterGriefPrevention();
