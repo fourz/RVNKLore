@@ -380,6 +380,9 @@ public class ItemManager implements IItemService, ILoreItemResolver {
                         for (String page : properties.getPages()) {
                             bookMeta.addPage(page);
                         }
+                        // Title and author: without them the book reads as untitled (#2640)
+                        bookMeta.setTitle(ItemBooks.title(properties.getDisplayName()));
+                        bookMeta.setAuthor(ItemBooks.AUTHOR);
                         // Add generation flag for written book
                         bookMeta.setGeneration(org.bukkit.inventory.meta.BookMeta.Generation.ORIGINAL);
                         // PDC tags for cross-plugin resolution

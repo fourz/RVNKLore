@@ -299,12 +299,11 @@ public class RngItemServiceImpl implements IRngItemService {
             }
             JsonObject bookContent = new JsonObject();
             bookContent.add("pages", pagesArr);
-            if (name != null && !name.isEmpty()) {
-                JsonObject titleObj = new JsonObject();
-                titleObj.addProperty("raw", name);
-                bookContent.add("title", titleObj);
-            }
-            bookContent.addProperty("author", "");
+            // Same title and author as the live item; a title over 32 chars would not load (#2640)
+            JsonObject titleObj = new JsonObject();
+            titleObj.addProperty("raw", ItemBooks.title(name));
+            bookContent.add("title", titleObj);
+            bookContent.addProperty("author", ItemBooks.AUTHOR);
             components.add("minecraft:written_book_content", bookContent);
         }
 
