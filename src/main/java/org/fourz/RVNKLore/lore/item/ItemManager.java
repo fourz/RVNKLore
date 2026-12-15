@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.item;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -152,7 +153,7 @@ public class ItemManager implements IItemService, ILoreItemResolver {
             return false;
         }
 
-        player.getInventory().addItem(item);
+        InventoryGive.giveOrDrop(player, item);
         return true;
     }
     

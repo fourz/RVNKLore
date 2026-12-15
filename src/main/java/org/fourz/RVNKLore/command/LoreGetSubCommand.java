@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -125,7 +126,7 @@ public class LoreGetSubCommand implements SubCommand {
             }
             if (hasItemArg && player.hasPermission("rvnklore.getitem")) {
                 if (handler != null) {
-                    player.getInventory().addItem(handler.createLoreItem(entry));
+                    InventoryGive.giveOrDrop(player, handler.createLoreItem(entry));
                     player.sendMessage(ChatColor.GREEN + "✓ Added lore item to your inventory.");
                 } else {
                     player.sendMessage(ChatColor.RED + "✖ Cannot create item for this lore type.");

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.achievement.reward;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.fourz.RVNKLore.RVNKLore;
@@ -8,7 +9,6 @@ import org.fourz.RVNKLore.achievement.RewardType;
 import org.fourz.RVNKLore.lore.item.ItemManager;
 import org.fourz.rvnkcore.util.log.LogManager;
 
-import java.util.HashMap;
 
 /**
  * Handles item-based rewards.
@@ -52,14 +52,7 @@ public class ItemRewardHandler implements RewardHandler {
         item.setAmount(amount);
 
         // Add to player inventory
-        HashMap<Integer, ItemStack> overflow = player.getInventory().addItem(item);
-        if (!overflow.isEmpty()) {
-            // Drop at player's feet if inventory is full
-            for (ItemStack dropped : overflow.values()) {
-                player.getWorld().dropItemNaturally(player.getLocation(), dropped);
-            }
-            player.sendMessage("§eYour inventory was full. Some items were dropped at your feet.");
-        }
+        InventoryGive.giveOrDrop(player, item);
 
         logger.debug("Granted item reward to " + player.getName() + ": " + itemName + " x" + amount);
         return true;

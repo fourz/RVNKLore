@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.item.collection.reward;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.bukkit.Material;
@@ -46,7 +47,7 @@ public class ItemRewardHandler implements CollectionRewardHandler {
                 item.getItemMeta().setDisplayName(itemName);
             }
 
-            player.getInventory().addItem(item);
+            InventoryGive.giveOrDrop(player, item);
             logger.debug("Gave " + quantity + "x " + materialName + " to " + player.getName());
             return true;
 

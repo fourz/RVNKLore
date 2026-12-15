@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler.sign;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -323,7 +324,7 @@ public class HandlerSignTome extends DefaultLoreHandler {
             logger.debug("Tome copy for " + player.getName() + " failed: no lore item '" + itemName + "'");
             return false;
         }
-        player.getInventory().addItem(copy);
+        InventoryGive.giveOrDrop(player, copy);
         player.sendMessage(ChatColor.GREEN + "You take a copy of '" + itemName + "'.");
         logger.debug("Tome lectern gave '" + itemName + "' to " + player.getName()
             + " directly (claim-denied click)");

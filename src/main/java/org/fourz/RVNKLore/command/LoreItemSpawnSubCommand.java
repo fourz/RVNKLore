@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -80,8 +81,9 @@ public class LoreItemSpawnSubCommand implements SubCommand {
             sender.sendMessage(ChatColor.RED + "✖ Item not found: " + resolvedName);
             return;
         }
-        target.getInventory().addItem(opt.get());
-        sender.sendMessage(ChatColor.GREEN + "✓ Spawned '" + resolvedName + "' for " + target.getName());
+        int dropped = InventoryGive.giveOrDrop(target, opt.get());
+        sender.sendMessage(ChatColor.GREEN + "✓ Spawned '" + resolvedName + "' for " + target.getName()
+            + InventoryGive.droppedNote(dropped));
     }
 
     private boolean isNumericId(String value) {

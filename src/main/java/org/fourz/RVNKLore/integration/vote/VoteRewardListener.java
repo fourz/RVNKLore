@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.integration.vote;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -177,7 +178,7 @@ public class VoteRewardListener implements Listener {
                 meta.getPersistentDataContainer().set(entryKey, PersistentDataType.STRING, chosen.getId());
                 item.setItemMeta(meta);
             }
-            player.getInventory().addItem(item);
+            InventoryGive.giveOrDrop(player, item);
             CollectionManager cmgr = plugin.getLoreManager().getItemManager().getCollectionManager();
             try {
                 cmgr.recordEntryCollectedSync(player.getUniqueId(), "vote_rewards", UUID.fromString(chosen.getId()));
@@ -219,7 +220,7 @@ public class VoteRewardListener implements Listener {
                 logger.warning("Vote milestone " + ms.id() + ": lore item not found: " + ms.item());
                 return;
             }
-            player.getInventory().addItem(opt.get());
+            InventoryGive.giveOrDrop(player, opt.get());
             String text = ms.message() != null ? ms.message().replace("{item}", ms.item())
                     : "\u00a7aVote milestone (" + ms.total() + " votes): \u00a7e" + ms.item();
             player.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', text));

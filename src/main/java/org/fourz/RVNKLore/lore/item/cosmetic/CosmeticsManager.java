@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.item.cosmetic;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -271,7 +272,7 @@ public class CosmeticsManager {
             }
         }
         ItemStack headItem = createHeadItem(variant);
-        player.getInventory().addItem(headItem);
+        InventoryGive.giveOrDrop(player, headItem);
         logger.debug("Granted head variant " + variantId + " to player " + player.getName());
         return true;
     }
@@ -291,7 +292,7 @@ public class CosmeticsManager {
     public void awardCollectionRewards(Player player, HeadCollection collection, CollectionRewards rewards) {
         // Give item rewards
         for (org.bukkit.inventory.ItemStack item : rewards.getItems()) {
-            player.getInventory().addItem(item);
+            InventoryGive.giveOrDrop(player, item);
         }
         // Execute command rewards
         for (String command : rewards.getCommands()) {

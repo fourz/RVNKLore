@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.item.collection.reward;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.bukkit.entity.Player;
@@ -51,7 +52,7 @@ public class LoreItemRewardHandler implements CollectionRewardHandler {
                 return false;
             }
 
-            player.getInventory().addItem(item);
+            InventoryGive.giveOrDrop(player, item);
             logger.debug("Gave lore item '" + entry.getName() + "' to " + player.getName());
             return true;
 

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.map;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -180,7 +181,6 @@ public class LoreMapManager {
     }
 
     private void giveOrDrop(Player player, ItemStack item) {
-        java.util.HashMap<Integer, ItemStack> leftover = player.getInventory().addItem(item);
-        leftover.values().forEach(stack -> player.getWorld().dropItemNaturally(player.getLocation(), stack));
+        InventoryGive.giveOrDrop(player, item);
     }
 }

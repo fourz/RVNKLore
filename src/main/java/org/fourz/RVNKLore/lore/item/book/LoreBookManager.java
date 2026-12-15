@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.item.book;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -213,12 +214,7 @@ public class LoreBookManager implements ILoreBookService {
 
             // Add to player inventory on main thread
             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                HashMap<Integer, ItemStack> overflow = player.getInventory().addItem(book);
-                if (!overflow.isEmpty()) {
-                    // Drop at player's feet if inventory is full
-                    player.getWorld().dropItemNaturally(player.getLocation(), book);
-                    player.sendMessage(ChatColor.YELLOW + "Your inventory was full. The book was dropped at your feet.");
-                }
+                InventoryGive.giveOrDrop(player, book);
             });
 
             return true;

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -69,8 +70,9 @@ public class LoreBookGiveSubCommand implements SubCommand {
                     var book = bookManager.createLoreBook(entry, rarity);
                     if (book != null) {
                         plugin.getServer().getScheduler().runTask(plugin, () -> {
-                            target.getInventory().addItem(book);
-                            sender.sendMessage(ChatColor.GREEN + "✓ Gave " + rarity.getColoredName() + ChatColor.GREEN + " lore book to " + target.getName());
+                            int dropped = InventoryGive.giveOrDrop(target, book);
+                            sender.sendMessage(ChatColor.GREEN + "✓ Gave " + rarity.getColoredName() + ChatColor.GREEN + " lore book to " + target.getName()
+                                + InventoryGive.droppedNote(dropped));
                             target.sendMessage(ChatColor.GREEN + "You received a lore book: " + rarity.getColor() + entry.getDisplayName());
                         });
                     }
