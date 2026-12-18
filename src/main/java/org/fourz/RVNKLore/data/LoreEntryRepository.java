@@ -707,7 +707,13 @@ public class LoreEntryRepository implements ILoreEntryRepository {
      */
     @SuppressWarnings("unchecked")
     private boolean insertLoreSubmission(String entryId, LoreEntry entry, Connection conn, int version) throws SQLException {
-        String sql = "INSERT INTO " + t("lore_submission") + " (entry_id, submitter_uuid, content, slug, content_version, is_current_version) VALUES (?, ?, ?, ?, ?, TRUE)";
+        // #2100: write the entry's approval status. Without it the column default (PENDING) applied, so an entry
+        // pre-approved by rvnklore.approve.own (or a new version of an approved entry) reloaded as PENDING after
+        // a restart while the cache said APPROVED.
+        String approval = approvalStatusForInsert(entry.getApprovalStatus());
+        boolean approvedNow = "APPROVED".equals(approval);
+        String sql = "INSERT INTO " + t("lore_submission") + " (entry_id, submitter_uuid, content, slug, content_version, is_current_version, approval_status, approved_by, approved_at) VALUES (?, ?, ?, ?, ?, TRUE, ?, ?, "
+                + (approvedNow ? "CURRENT_TIMESTAMP" : "NULL") + ")";
         return dbHelper.executeUpdateOn(conn, sql, stmt -> {
             stmt.setString(1, entryId);
             // Defensive: use "Server" if submittedBy is null or empty
@@ -755,7 +761,19 @@ public class LoreEntryRepository implements ILoreEntryRepository {
             String slug = generateVersionedSlug(entry.getName(), version) + "-" + entryId.substring(0, Math.min(8, entryId.length()));
             stmt.setString(4, slug);
             stmt.setInt(5, version);
+            stmt.setString(6, approval);
+            stmt.setString(7, approvedNow ? submitter : null);
         }) > 0;
+    }
+
+    /** #2100: APPROVED, REJECTED or PENDING (the default, also for null or unknown values). */
+    static String approvalStatusForInsert(String status) {
+        if (status == null) return "PENDING";
+        String s = status.trim().toUpperCase(java.util.Locale.ROOT);
+        return switch (s) {
+            case "APPROVED", "REJECTED" -> s;
+            default -> "PENDING";
+        };
     }
 
     /**

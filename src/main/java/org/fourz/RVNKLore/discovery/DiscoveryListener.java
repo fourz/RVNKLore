@@ -14,6 +14,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -412,6 +413,22 @@ public class DiscoveryListener implements Listener {
                 return;
             }
         }
+    }
+
+    /**
+     * #1649: picking up an item tagged with {@code rvnklore:lore_entry_id} discovers that entry (ITEM_ACQUIRE).
+     * Only the PDC tag counts here, not the "Lore ID:" text, so a renamed item cannot fake it. The approval
+     * gate (#2610) and the cooldown apply in {@link DiscoveryManager#triggerDiscovery}.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onItemPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        ItemStack item = event.getItem().getItemStack();
+        if (item == null || !item.hasItemMeta()) return;
+        String entryId = item.getItemMeta().getPersistentDataContainer().get(loreEntryIdKey, PersistentDataType.STRING);
+        if (entryId == null || entryId.isEmpty()) return;
+        findLoreEntry(entryId).ifPresent(entry ->
+            discoveryManager.triggerDiscovery(player, entry, DiscoveryTriggerType.ITEM_ACQUIRE, player.getLocation()));
     }
 
     /**
