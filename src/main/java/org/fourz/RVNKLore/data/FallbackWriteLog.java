@@ -17,8 +17,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -185,6 +189,10 @@ public class FallbackWriteLog {
         int cascaded = 0;
         int held = 0;
         int stillPending = 0;
+        int alreadyPresent = 0;
+        // #2105: parent rows found already in the primary under another id. Dependents are rewritten
+        // to point at that id before they are applied, so they are kept rather than orphaned.
+        Map<String, String> remapped = new HashMap<>();
         // Parent rows that failed this pass — their dependents must wait rather than orphan themselves.
         Set<String> unresolvedParents = new HashSet<>();
         // Parent rows abandoned this pass — their dependents are unreconcilable and follow them out.
@@ -216,6 +224,10 @@ public class FallbackWriteLog {
                             + "recovery without consuming an attempt");
                     continue;
                 }
+                if (entry.remapRefs(remapped)) {
+                    logger.info("Pointing " + abbreviate(entry.sql) + " at the parent row already in the "
+                            + "primary database (#2105)");
+                }
                 try {
                     apply(primary, entry);
                     synchronized (this) {
@@ -223,6 +235,24 @@ public class FallbackWriteLog {
                     }
                     replayed++;
                 } catch (Exception e) {
+                    if (isDuplicateKey(e)) {
+                        // #2105: a duplicate key means the row is already there. Terminal and benign: no
+                        // retry attempt is used. A parent is looked up by its unique key so that its
+                        // dependents can follow it; one that cannot be found falls through to a failure.
+                        String ownKey = entry.parentKey();
+                        String existingId = ownKey == null ? null : findExistingId(primary, entry);
+                        if (ownKey == null || existingId != null) {
+                            if (existingId != null && !existingId.equals(entry.valueOf("id"))) {
+                                remapped.put(ownKey, existingId);
+                            }
+                            quarantine(entry, new SQLException(ALREADY_PRESENT + e.getMessage()));
+                            synchronized (this) {
+                                pending.remove(entry);
+                            }
+                            alreadyPresent++;
+                            continue;
+                        }
+                    }
                     entry.attempts++;
                     String ownKey = entry.parentKey();
                     if (entry.attempts >= MAX_ATTEMPTS) {
@@ -250,6 +280,8 @@ public class FallbackWriteLog {
         }
 
         String summary = "Reconcile: " + replayed + " replayed"
+                + (alreadyPresent > 0 ? ", " + alreadyPresent + " already present (duplicate key, nothing lost; noted in "
+                        + quarantineFile.getName() + ")" : "")
                 + (quarantined > 0 ? ", " + quarantined + " quarantined to .reconcile-failed" : "")
                 + (cascaded > 0 ? ", " + cascaded + " quarantined as dependents of an abandoned parent" : "")
                 + (held > 0 ? ", " + held + " held back pending a parent row" : "")
@@ -263,6 +295,89 @@ public class FallbackWriteLog {
             logger.info(summary);
         }
         return summary;
+    }
+
+    /** Quarantine reason prefix for a write dropped because the row is already in the primary (#2105). */
+    static final String ALREADY_PRESENT = "ALREADY PRESENT - the primary database already holds this row "
+            + "(duplicate key); dropped as a duplicate, not lost: ";
+
+    /**
+     * True for a unique or primary key collision (#2105): MySQL/MariaDB error 1062, SQLState 23505, or
+     * SQLite's "UNIQUE constraint failed". A foreign key failure (also SQLState 23000) is NOT a duplicate.
+     */
+    static boolean isDuplicateKey(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sql) {
+                if (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState())) return true;
+            }
+            String m = t.getMessage();
+            if (m != null && (m.contains("Duplicate entry") || m.contains("UNIQUE constraint failed")
+                    || m.contains("PRIMARY KEY constraint failed"))) {
+                return true;
+            }
+            if (t.getCause() == t) break;
+        }
+        return false;
+    }
+
+    private static final java.util.regex.Pattern IDENT = java.util.regex.Pattern.compile("[A-Za-z0-9_]+");
+
+    /**
+     * The id of the row already in the primary that a parent insert collided with: its own id if that
+     * row exists, else the row matching a unique index whose columns are all bound in the insert.
+     * Null when nothing matches or the lookup fails.
+     */
+    private String findExistingId(Connection primary, JournalEntry entry) {
+        String table = entry.table;
+        if (table == null || !IDENT.matcher(table).matches()) return null;
+        try {
+            String ownId = entry.valueOf("id");
+            if (ownId != null && firstId(primary, table, List.of("id"), List.of(ownId)) != null) {
+                return ownId;
+            }
+            DatabaseMetaData md = primary.getMetaData();
+            Map<String, List<String>> indexes = new java.util.LinkedHashMap<>();
+            for (String name : new String[] {table, table.toLowerCase(Locale.ROOT), table.toUpperCase(Locale.ROOT)}) {
+                try (ResultSet rs = md.getIndexInfo(primary.getCatalog(), null, name, true, false)) {
+                    while (rs.next()) {
+                        String index = rs.getString("INDEX_NAME");
+                        String column = rs.getString("COLUMN_NAME");
+                        if (index == null || column == null) continue;
+                        indexes.computeIfAbsent(index, k -> new ArrayList<>()).add(column.toLowerCase(Locale.ROOT));
+                    }
+                }
+                if (!indexes.isEmpty()) break;
+            }
+            for (List<String> cols : indexes.values()) {
+                if (cols.equals(List.of("id"))) continue;
+                List<String> values = new ArrayList<>();
+                for (String c : cols) {
+                    String v = IDENT.matcher(c).matches() ? entry.valueOf(c) : null;
+                    if (v == null) { values = null; break; }
+                    values.add(v);
+                }
+                if (values == null) continue;
+                String id = firstId(primary, table, cols, values);
+                if (id != null) return id;
+            }
+        } catch (SQLException e) {
+            logger.warning("Could not look up the existing row for " + abbreviate(entry.sql) + ": " + e.getMessage());
+        }
+        return null;
+    }
+
+    private static String firstId(Connection c, String table, List<String> cols, List<String> values) throws SQLException {
+        StringBuilder sql = new StringBuilder("SELECT id FROM ").append(table).append(" WHERE ");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(" AND ");
+            sql.append(cols.get(i)).append(" = ?");
+        }
+        try (PreparedStatement st = c.prepareStatement(sql.toString())) {
+            for (int i = 0; i < values.size(); i++) st.setString(i + 1, values.get(i));
+            try (ResultSet rs = st.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
     }
 
     private void apply(Connection primary, JournalEntry entry) throws SQLException {
@@ -536,7 +651,7 @@ public class FallbackWriteLog {
 
         JournalEntry(String sql, List<Bind> binds, List<String> columns, String table) {
             this.sql = sql;
-            this.binds = binds;
+            this.binds = binds == null ? new ArrayList<>() : new ArrayList<>(binds);
             this.columns = columns == null ? new ArrayList<>() : columns;
             this.table = table;
         }
@@ -595,6 +710,35 @@ public class FallbackWriteLog {
                 }
             }
             return refs;
+        }
+
+        /**
+         * Rewrite foreign-key binds whose parent row was found in the primary under another id (#2105).
+         * Changes the entry itself, so a later retry and the persisted journal keep the new id.
+         *
+         * @param remapped {@code parentTable#oldId} to the id already in the primary
+         * @return true when a bind changed
+         */
+        boolean remapRefs(Map<String, String> remapped) {
+            if (remapped.isEmpty() || table == null || columns.isEmpty()) {
+                return false;
+            }
+            boolean changed = false;
+            for (LoreTableDependencies.Dep dep : LoreTableDependencies.parentsOf(table)) {
+                String value = valueOf(dep.column);
+                if (value == null) continue;
+                String to = remapped.get(LoreTableDependencies.canonicalParent(dep.parentTable) + "#" + value);
+                if (to == null) continue;
+                int idx = columns.indexOf(dep.column) + 1;
+                for (int i = 0; i < binds.size(); i++) {
+                    Bind b = binds.get(i);
+                    if (b.index == idx) {
+                        binds.set(i, new Bind(idx, b.setter, to));
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
         }
 
         /**

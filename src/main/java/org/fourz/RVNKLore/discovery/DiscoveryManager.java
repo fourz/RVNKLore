@@ -132,6 +132,12 @@ public class DiscoveryManager implements IDiscoveryService {
         if (player == null || entry == null) {
             return CompletableFuture.completedFuture(false);
         }
+        // #2610: every trigger passes here; an entry that is not approved is never discovered. Approval
+        // updates the cached entry, so an approved entry is discoverable at once.
+        if (!isDiscoverable(entry)) {
+            logger.debug("Discovery refused for " + player.getName() + " - " + entry.getName() + " is not approved");
+            return CompletableFuture.completedFuture(false);
+        }
 
         UUID playerUuid = player.getUniqueId();
         String entryId = entry.getId();
@@ -306,6 +312,11 @@ public class DiscoveryManager implements IDiscoveryService {
             logger.warning("grantDiscovery: no lore entry with id " + entryId);
             return CompletableFuture.completedFuture(false);
         }
+        // #2610: the offline path below skips triggerDiscovery, so the approval gate is applied here too.
+        if (!isDiscoverable(entry)) {
+            logger.debug("grantDiscovery refused: lore entry " + entryId + " is not approved");
+            return CompletableFuture.completedFuture(false);
+        }
 
         DiscoveryTriggerType trigger = parseTrigger(triggerType);
         Player player = Bukkit.getPlayer(playerUuid);
@@ -362,6 +373,11 @@ public class DiscoveryManager implements IDiscoveryService {
      * discovery is the thing worth keeping, and losing it because a caller sent an unknown
      * provenance label would be a poor trade.</p>
      */
+    /** #2610: only an approved entry can be discovered, by any trigger. */
+    static boolean isDiscoverable(LoreEntry entry) {
+        return entry != null && entry.isApproved();
+    }
+
     private DiscoveryTriggerType parseTrigger(String triggerType) {
         if (triggerType == null || triggerType.isBlank()) {
             return DiscoveryTriggerType.EXTERNAL;

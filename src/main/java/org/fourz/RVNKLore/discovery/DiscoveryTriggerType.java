@@ -73,5 +73,10 @@ public enum DiscoveryTriggerType {
     /**
      * Player enters a GriefPrevention claim with associated lore.
      */
-    CLAIM_ENTER
+    CLAIM_ENTER,
+
+    /**
+     * Player picks up an item tagged with a lore entry id (#1649, Behavior-Spec §2 vector 3).
+     */
+    ITEM_ACQUIRE
 }
