@@ -122,8 +122,30 @@ public class LoreSearchSubCommand implements SubCommand {
         criteriaBuilder.query(query);
         criteriaBuilder.page(page, limit);
 
-        // Build criteria and execute search
-        SearchCriteria criteria = criteriaBuilder.build();
+        // #2686: --discovered / --undiscovered need the searching player's discoveries, read off the main thread.
+        if (criteriaBuilder.build().hasDiscoveredFilter()) {
+            if (!(sender instanceof org.bukkit.entity.Player player)) {
+                sendMessage(sender, ChatColor.RED + "--discovered and --undiscovered need a player.");
+                return true;
+            }
+            final int fPage = page, fLimit = limit;
+            plugin.getDiscoveryManager().getDiscoveredEntryIds(player.getUniqueId())
+                .whenComplete((ids, err) -> org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (err != null) {
+                        sendMessage(sender, ChatColor.RED + "Could not read your discoveries; try again.");
+                        logger.warning("search --discovered: " + err.getMessage());
+                        return;
+                    }
+                    criteriaBuilder.discoveredEntryIds(ids);
+                    runSearch(sender, criteriaBuilder.build(), query, fPage, fLimit);
+                }));
+            return true;
+        }
+        runSearch(sender, criteriaBuilder.build(), query, page, limit);
+        return true;
+    }
+
+    private void runSearch(CommandSender sender, SearchCriteria criteria, String query, int page, int limit) {
         logger.debug("Executing search with criteria: " + criteria);
 
         List<SearchResult> results = searchService.search(criteria).stream()
@@ -137,12 +159,11 @@ public class LoreSearchSubCommand implements SubCommand {
             if (criteria.hasTypeFilter()) {
                 sendMessage(sender, ChatColor.GRAY + "Try removing the type filter");
             }
-            return true;
+            return;
         }
 
         // Display results with pagination
         displayResults(sender, results, totalMatches, criteria, page, limit);
-        return true;
     }
 
     /**

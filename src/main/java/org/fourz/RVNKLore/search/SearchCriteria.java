@@ -13,6 +13,8 @@ public class SearchCriteria {
     private final String query;
     private final Set<LoreType> typeFilters;
     private final Boolean discoveredFilter;
+    /** #2686: the searching player's discovered entry ids; null when no player is known. */
+    private final Set<String> discoveredEntryIds;
     private final int limit;
     private final int offset;
     private final boolean sortByRelevance;
@@ -21,6 +23,7 @@ public class SearchCriteria {
         this.query = builder.query;
         this.typeFilters = builder.typeFilters;
         this.discoveredFilter = builder.discoveredFilter;
+        this.discoveredEntryIds = builder.discoveredEntryIds;
         this.limit = builder.limit;
         this.offset = builder.offset;
         this.sortByRelevance = builder.sortByRelevance;
@@ -32,6 +35,10 @@ public class SearchCriteria {
 
     public Set<LoreType> getTypeFilters() {
         return typeFilters;
+    }
+
+    public Set<String> getDiscoveredEntryIds() {
+        return discoveredEntryIds;
     }
 
     public Boolean getDiscoveredFilter() {
@@ -65,6 +72,7 @@ public class SearchCriteria {
         private String query;
         private Set<LoreType> typeFilters = new HashSet<>();
         private Boolean discoveredFilter = null;
+        private Set<String> discoveredEntryIds = null;
         private int limit = 10;
         private int offset = 0;
         private boolean sortByRelevance = true;
@@ -81,6 +89,12 @@ public class SearchCriteria {
 
         public Builder typeFilters(Set<LoreType> types) {
             this.typeFilters = new HashSet<>(types);
+            return this;
+        }
+
+        /** #2686: the ids the searching player has discovered, for --discovered / --undiscovered. */
+        public Builder discoveredEntryIds(java.util.Collection<String> ids) {
+            this.discoveredEntryIds = ids == null ? null : new HashSet<>(ids);
             return this;
         }
 

@@ -75,6 +75,11 @@ public class LoreDiscoverSubCommand implements SubCommand {
         }
 
         LoreEntry entry = optEntry.get();
+        // #2610 QA: a pending entry is refused by the discovery gate; say so instead of "already discovered".
+        if (!entry.isApproved()) {
+            sender.sendMessage(ChatColor.RED + "✖ '" + entry.getDisplayName() + "' is not approved, so it cannot be discovered. Approve it first: /lore approve");
+            return true;
+        }
         sender.sendMessage(ChatColor.YELLOW + "⚙ Granting discovery '" + entry.getDisplayName() + "' to " + target.getName() + "...");
 
         discoveryManager.triggerDiscovery(
@@ -87,7 +92,8 @@ public class LoreDiscoverSubCommand implements SubCommand {
                     sender.sendMessage(ChatColor.GREEN + "✓ " + target.getName() + " discovered: " + entry.getDisplayName());
                     logger.info("Discovery granted via command: " + entry.getDisplayName() + " -> " + target.getName() + " by " + sender.getName());
                 } else {
-                    sender.sendMessage(ChatColor.GRAY + "⚠ " + target.getName() + " has already discovered: " + entry.getDisplayName());
+                    sender.sendMessage(ChatColor.GRAY + "⚠ Not recorded for " + target.getName() + ": " + entry.getDisplayName()
+                            + " (on cooldown after a recent discovery, or the discovery was cancelled)");
                 }
             });
         });

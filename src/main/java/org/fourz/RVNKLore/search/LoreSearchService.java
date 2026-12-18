@@ -64,13 +64,21 @@ public class LoreSearchService {
     }
 
     /**
-     * Check if entry matches discovered/approved filter.
+     * #2686: --discovered / --undiscovered filter on the searching player's discoveries, not on approval.
      */
     private boolean matchesDiscoveredFilter(LoreEntry entry, SearchCriteria criteria) {
-        if (!criteria.hasDiscoveredFilter()) {
+        return matchesDiscovered(entry.getId(), criteria.getDiscoveredFilter(), criteria.getDiscoveredEntryIds());
+    }
+
+    /** True when no filter is set; with a filter but no player's ids, nothing matches. */
+    static boolean matchesDiscovered(String entryId, Boolean filter, Set<String> discoveredIds) {
+        if (filter == null) {
             return true;
         }
-        return entry.isApproved() == criteria.getDiscoveredFilter();
+        if (discoveredIds == null) {
+            return false;
+        }
+        return discoveredIds.contains(entryId) == filter;
     }
 
     /**

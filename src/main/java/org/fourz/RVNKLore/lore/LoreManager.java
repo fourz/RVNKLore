@@ -262,6 +262,7 @@ public class LoreManager implements ILoreService {
             // Refresh proximity cache so approved location entry is discoverable immediately
             if (entry.getLocation() != null && plugin.getDiscoveryManager() != null) {
                 plugin.getDiscoveryManager().refreshLocationCache();
+                plugin.getDiscoveryManager().discoverNearbyNow(entry);
             }
         } else {
             logger.warning("Failed to approve lore entry: " + id);

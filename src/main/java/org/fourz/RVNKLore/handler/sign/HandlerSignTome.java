@@ -388,6 +388,45 @@ public class HandlerSignTome extends DefaultLoreHandler {
         logger.debug("Tome lectern gave '" + itemName + "' to " + player.getName() + "; restocking");
     }
 
+    /**
+     * #2685: a raw window click (a modified client, or the MCC bot's {@code click 0}) can move the book out of
+     * a lectern without {@link PlayerTakeLecternBookEvent}, skipping the one-copy rule and the refill. On a
+     * [Tome] lectern every click on the lectern slot, every shift-move or collect into the player's side, and
+     * every drag over the lectern slot is cancelled. A vanilla client takes the book with the Take Book button,
+     * which fires the take event and is not an inventory click, so it is unaffected.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLecternClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        org.bukkit.inventory.Inventory top = event.getView().getTopInventory();
+        if (!isTomeLecternInventory(top)) return;
+        boolean onLecternSlot = event.getClickedInventory() == top;
+        org.bukkit.event.inventory.InventoryAction action = event.getAction();
+        if (onLecternSlot
+                || action == org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR
+                || action == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** #2685: see {@link #onLecternClick}; a drag that touches the lectern slot is cancelled. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLecternDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        org.bukkit.inventory.Inventory top = event.getView().getTopInventory();
+        if (!isTomeLecternInventory(top)) return;
+        for (int raw : event.getRawSlots()) {
+            if (raw < top.getSize()) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
+
+    private boolean isTomeLecternInventory(org.bukkit.inventory.Inventory inv) {
+        if (inv == null || inv.getType() != org.bukkit.event.inventory.InventoryType.LECTERN) return false;
+        if (!(inv.getHolder() instanceof Lectern lectern)) return false;
+        return LecternSignUtil.findTomeSign(lectern.getBlock()) != null;
+    }
+
     /** The take this handler cancelled itself (already carried / full inventory). */
     private PlayerTakeLecternBookEvent selfCancelledTake;
 
