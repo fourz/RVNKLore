@@ -330,6 +330,10 @@ public class DiscoveryListener implements Listener {
             // E: distanceSquared avoids sqrt per entry
             if (to.distanceSquared(entryLoc) > radiusSq) continue;
 
+            // #2610 QA: a pending entry is refused by the gate; skip it BEFORE the 5-minute "recent" mark, or the
+            // spot stays blocked for that player after the entry is approved.
+            if (!entry.isApproved()) continue;
+
             // Check if recently discovered at this location
             Set<String> recentLocations = recentLocationDiscoveries.computeIfAbsent(
                 playerUuid, k -> ConcurrentHashMap.newKeySet()
@@ -558,6 +562,27 @@ public class DiscoveryListener implements Listener {
      */
     public void refreshLocationCache() {
         buildLocationCache();
+    }
+
+    /**
+     * #2610 QA: when an entry with a location is approved, online players already within the nearby radius
+     * discover it now. Otherwise they would need to cross a chunk boundary first. Main thread only.
+     */
+    public void discoverNearbyNow(LoreEntry entry) {
+        if (entry == null || !entry.isApproved()) return;
+        Location entryLoc = entry.getLocation();
+        if (entryLoc == null || entryLoc.getWorld() == null) return;
+        double radius = plugin.getConfigManager().getNearbyRadius();
+        double radiusSq = radius * radius;
+        String locationKey = getLocationKey(entryLoc);
+        for (Player player : entryLoc.getWorld().getPlayers()) {
+            if (player.getLocation().distanceSquared(entryLoc) > radiusSq) continue;
+            Set<String> recent = recentLocationDiscoveries.computeIfAbsent(
+                player.getUniqueId(), k -> ConcurrentHashMap.newKeySet());
+            if (!recent.add(locationKey)) continue;
+            discoveryManager.triggerDiscovery(player, entry, DiscoveryTriggerType.LOCATION_ENTER, player.getLocation());
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> recent.remove(locationKey), 20 * 60 * 5);
+        }
     }
 
     /**

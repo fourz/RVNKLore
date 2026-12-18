@@ -466,6 +466,16 @@ public class DiscoveryManager implements IDiscoveryService {
      * Rebuild the location proximity cache in DiscoveryListener.
      * Call after any runtime add, approve, or edit that changes location data.
      */
+    /** #2610 QA: players already standing at a newly approved entry discover it now. Any thread. */
+    public void discoverNearbyNow(LoreEntry entry) {
+        if (discoveryListener == null || entry == null) return;
+        if (Bukkit.isPrimaryThread()) {
+            discoveryListener.discoverNearbyNow(entry);
+        } else {
+            Bukkit.getScheduler().runTask(plugin, () -> discoveryListener.discoverNearbyNow(entry));
+        }
+    }
+
     public void refreshLocationCache() {
         if (discoveryListener != null) {
             discoveryListener.refreshLocationCache();
