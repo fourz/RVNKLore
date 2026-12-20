@@ -97,20 +97,26 @@ public class LoreEditSubCommand implements SubCommand {
         // verify player owns/manages the claim (skip for admins and console)
         if (!LoreCommandUtil.isAdmin(sender) && sender instanceof Player) {
             Player player = (Player) sender;
-            if (isLocationCapableType(entry.getType()) && entry.hasMetadata("claim_id")) {
+            java.util.Set<Long> claimIds = org.fourz.RVNKLore.integration.griefprevention.ClaimIds.of(entry);
+            if (isLocationCapableType(entry.getType()) && !claimIds.isEmpty()) {
+                // #2718: read claim_ids (what the faction commands write), not the unused claim_id.
+                // Allowed when the player owns or manages any claim of the entry that still exists.
                 GriefPreventionIntegration gp = plugin.getGriefPreventionIntegration();
                 if (gp != null && gp.isEnabled()) {
-                    try {
-                        long claimId = Long.parseLong(entry.getMetadata("claim_id"));
+                    boolean anyClaimExists = false;
+                    boolean allowed = false;
+                    for (Long claimId : claimIds) {
                         java.util.Optional<Claim> claimOpt = gp.getClaimById(claimId);
-                        if (claimOpt.isPresent()) {
-                            if (!gp.ownsOrManagesClaim(player, claimOpt.get())) {
-                                player.sendMessage(ChatColor.RED + "✖ You don't have permission to edit this lore entry - you must own the associated GP claim.");
-                                return true;
-                            }
+                        if (claimOpt.isEmpty()) continue;
+                        anyClaimExists = true;
+                        if (gp.ownsOrManagesClaim(player, claimOpt.get())) {
+                            allowed = true;
+                            break;
                         }
-                    } catch (NumberFormatException e) {
-                        logger.debug("Invalid claim_id metadata for entry " + entry.getId() + ": " + entry.getMetadata("claim_id"));
+                    }
+                    if (anyClaimExists && !allowed) {
+                        player.sendMessage(ChatColor.RED + "✖ You don't have permission to edit this lore entry - you must own or manage one of its GP claims.");
+                        return true;
                     }
                 }
             }

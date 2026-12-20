@@ -73,6 +73,7 @@ public class LoreCommand implements CommandExecutor, TabCompleter {
         registerSubCommand("dynmap", new LoreDynmapSubCommand(plugin));
         registerSubCommand("registerfaction", new LoreRegisterFactionSubCommand(plugin));
         registerSubCommand("faction", new org.fourz.RVNKLore.command.faction.LoreFactionSubCommand(plugin));
+        registerSubCommand("here", new LoreHereSubCommand(plugin));
 
         logger.debug("Registered " + subCommands.size() + " subcommands successfully");
     }
