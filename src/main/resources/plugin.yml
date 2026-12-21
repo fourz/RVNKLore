@@ -203,6 +203,9 @@ permissions:
   rvnklore.item.tag:
     description: Tag a held item with a lore entry's display name, description, and entry ID (/lore item tag)
     default: op
+  rvnklore.item.publish:
+    description: Publish a lore item in the Lore Atlas, or take it off (/lore item publish, #2734)
+    default: op
 
   # ── Admin — items ─────────────────────────────────────────────────────────
   rvnklore.admin.item.give:
