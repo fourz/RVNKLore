@@ -141,7 +141,7 @@ public class GriefPreventionIntegration implements Listener {
     }
 
     /**
-     * Trigger discovery for a player entering a claim that has associated FACTION lore.
+     * Trigger discovery for a player entering a claim that a lore entry lists in {@code claim_ids}.
      */
     private void triggerClaimEnterDiscovery(Player player, Claim claim) {
         LoreManager loreManager = plugin.getLoreManager();
@@ -155,29 +155,17 @@ public class GriefPreventionIntegration implements Listener {
             // Get all FACTION lore entries and check which one matches this claim
             java.util.List<LoreEntry> allEntries = loreManager.getAllLoreEntriesSync();
 
+            // Any entry tied to this claim through claim_ids (#2718: this read claim_id, which no
+            // command writes, so faction territory never fired a discovery)
             for (LoreEntry entry : allEntries) {
-                // Only match FACTION types (only faction entries can have claim_id)
-                if (entry.getType() != LoreType.FACTION) {
-                    continue;
-                }
-
-                // Check if entry has claim_id metadata matching current claim
-                if (entry.hasMetadata("claim_id")) {
-                    try {
-                        long entryClaimId = Long.parseLong(entry.getMetadata("claim_id"));
-                        if (entryClaimId == claim.getID()) {
-                            // Match found — trigger discovery
-                            discoveryManager.triggerDiscovery(
-                                player,
-                                entry,
-                                DiscoveryTriggerType.CLAIM_ENTER,
-                                player.getLocation()
-                            );
-                            return; // Only trigger once per claim
-                        }
-                    } catch (NumberFormatException e) {
-                        logger.debug("Invalid claim_id for entry " + entry.getId() + ": " + entry.getMetadata("claim_id"));
-                    }
+                if (ClaimIds.of(entry).contains(claim.getID())) {
+                    discoveryManager.triggerDiscovery(
+                        player,
+                        entry,
+                        DiscoveryTriggerType.CLAIM_ENTER,
+                        player.getLocation()
+                    );
+                    return; // Only trigger once per claim
                 }
             }
         } catch (Exception e) {

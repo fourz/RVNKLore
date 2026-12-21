@@ -232,6 +232,7 @@ public class RVNKLore extends JavaPlugin {
 
         // Vote rewards: listens for RVNKCore's RvnkVoteEvent (#2601)
         registerVoteRewards();
+        registerWings();
 
         // Register GriefPrevention integration if available
         registerGriefPrevention();
@@ -494,6 +495,26 @@ public class RVNKLore extends JavaPlugin {
         logger.info("Vote rewards registered (RvnkVoteEvent): heads="
                 + getConfig().getBoolean("voting.headsEnabled", true)
                 + ", milestones=" + voteRewardListener.getMilestones().all().size());
+    }
+
+    /**
+     * Elytra wings tiers (#2730): listener + /wings. Both no-op unless {@code wings.enabled} is true,
+     * read live so a config reload turns it on or off. Existing servers keep their config.yml, so the
+     * key is added by hand where it is wanted (production).
+     */
+    private void registerWings() {
+        try {
+            org.fourz.RVNKLore.wings.WingsItem wingsItem = new org.fourz.RVNKLore.wings.WingsItem(this);
+            java.util.function.BooleanSupplier on = () -> getConfig().getBoolean("wings.enabled", false);
+            getServer().getPluginManager().registerEvents(new org.fourz.RVNKLore.wings.WingsListener(wingsItem, on), this);
+            org.fourz.RVNKLore.wings.WingsCommand cmd = new org.fourz.RVNKLore.wings.WingsCommand(this, wingsItem, on,
+                    LogManager.getInstance(this, org.fourz.RVNKLore.wings.WingsCommand.class));
+            getCommand("wings").setExecutor(cmd);
+            getCommand("wings").setTabCompleter(cmd);
+            logger.info("Wings registered (/wings): enabled=" + on.getAsBoolean());
+        } catch (Throwable e) {
+            logger.warning("Wings failed to register: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
     }
 
     /** The vote reward listener, or null before enable. */

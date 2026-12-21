@@ -22,8 +22,18 @@ commands:
   lore:
     description: Main command for RVNKLore plugin
     usage: /lore <subcommand> [args...]
+  wings:
+    description: Elytra tier, durability, upgrade and repair (#2730)
+    usage: /wings [upgrade|repair] [wizbucks|points]
 
 permissions:
+  # Elytra wings tiers (#2730). Off unless wings.enabled is true in config.yml.
+  rvnklore.wings:
+    description: Use /wings (info, upgrade, repair)
+    default: true
+  rvnklore.wings.admin:
+    description: Set any player's held elytra tier with /wings settier
+    default: op
   # ── General access ────────────────────────────────────────────────────────
   rvnklore.use:
     description: General access to basic lore commands (read-only baseline)
