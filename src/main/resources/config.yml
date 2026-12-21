@@ -216,6 +216,12 @@ discord:
     collection-complete: ''
     # Example: 'https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN'
 
+# Elytra wings tiers (#2730): tiers I-V = 72/144/216/288/432 max durability; /wings upgrade and
+# repair for wizbucks or vote points. Off by default; production turns it on. Existing servers keep
+# their config.yml: add this block there by hand.
+wings:
+  enabled: false
+
 voting:
   # Award a random approved HEAD lore entry to players when they vote (RvnkVoteEvent, #2601)
   headsEnabled: true
