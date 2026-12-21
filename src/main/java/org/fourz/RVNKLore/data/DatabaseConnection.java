@@ -324,6 +324,11 @@ public abstract class DatabaseConnection {
     }
 
     private void runMigrations(Statement stmt) {
+        // Lore Atlas publish flag (#2734, #2733): nothing is public until staff publish it.
+        String loreItemTable = table(TABLE_LORE_ITEM);
+        addColumnIfMissing(stmt, loreItemTable, "is_public", "TINYINT(1) NOT NULL DEFAULT 0");
+        addColumnIfMissing(stmt, loreItemTable, "published_by", "VARCHAR(64)");
+        addColumnIfMissing(stmt, loreItemTable, "published_at", "TIMESTAMP NULL");
         // Ensure lore_map table exists on upgrades from pre-#910 installs.
         // Safe no-op on fresh installs where createTables() already created it.
         String loreEntry = table(TABLE_LORE_ENTRY);

@@ -470,7 +470,7 @@ public class LoreApiEndpointImpl implements ILoreApiService {
                     return ApiResponse.error("INTERNAL_ERROR", "An unexpected error occurred.");
                 }
                 return opt
-                    .map(props -> ApiResponse.success(itemToMap(props)))
+                    .map(props -> ApiResponse.success(withCatalogFields(itemToMap(props))))
                     .orElse(ApiResponse.error("NOT_FOUND", "Item not found: " + id));
             });
     }
@@ -488,9 +488,73 @@ public class LoreApiEndpointImpl implements ILoreApiService {
                     return ApiResponse.error("INTERNAL_ERROR", "An unexpected error occurred.");
                 }
                 return opt
-                    .map(props -> ApiResponse.success(itemToMap(props)))
+                    .map(props -> ApiResponse.success(withCatalogFields(itemToMap(props))))
                     .orElse(ApiResponse.error("NOT_FOUND", "Item not found: " + name));
             });
+    }
+
+    /**
+     * Adds createdBy, createdAt, updatedAt, version, author, isPublic, publishedBy, publishedAt and
+     * pageCount (#2509) to an item map. A failed read leaves the map as it was.
+     */
+    private Map<String, Object> withCatalogFields(Map<String, Object> m) {
+        Object id = m.get("id");
+        if (!(id instanceof Number n)) return m;
+        try {
+            m.putAll(LoreItemCatalog.forPlugin(plugin).fields(n.intValue()));
+        } catch (Exception e) {
+            logger.warning("Lore item " + id + ": catalogue fields not read: " + e.getMessage());
+        }
+        return m;
+    }
+
+    /** GET /lore/items without name: the list (#2508, Lore Atlas #2733). Runs off the caller's thread. */
+    @Override
+    public CompletableFuture<ApiResponse<?>> listItems(Map<String, String> params) {
+        LoreItemCatalog.Filter f = LoreItemCatalog.Filter.from(params == null ? Map.of() : params);
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return ApiResponse.success(LoreItemCatalog.forPlugin(plugin).list(f));
+            } catch (Exception e) {
+                logger.error("Error listing lore items", e);
+                return ApiResponse.error("INTERNAL_ERROR", "An unexpected error occurred.");
+            }
+        });
+    }
+
+    /** PUT /lore/items/{id}/publish (#2734). Body {"public": true|false}; staffUuid from X-User-UUID. */
+    @Override
+    public CompletableFuture<ApiResponse<?>> publishItem(String idStr, String requestBody, String staffUuid) {
+        int id;
+        try {
+            id = Integer.parseInt(idStr);
+        } catch (NumberFormatException e) {
+            return CompletableFuture.completedFuture(ApiResponse.error("INVALID_REQUEST", "Item id must be numeric: " + idStr));
+        }
+        boolean pub;
+        try {
+            com.google.gson.JsonObject body = com.google.gson.JsonParser.parseString(requestBody == null ? "{}" : requestBody).getAsJsonObject();
+            if (!body.has("public") || !body.get("public").isJsonPrimitive()) {
+                return CompletableFuture.completedFuture(ApiResponse.error("INVALID_REQUEST", "Body needs {\"public\": true|false}"));
+            }
+            pub = body.get("public").getAsBoolean();
+        } catch (RuntimeException e) {
+            return CompletableFuture.completedFuture(ApiResponse.error("INVALID_REQUEST", "Body needs {\"public\": true|false}"));
+        }
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Map<String, Object> m = LoreItemCatalog.forPlugin(plugin).publish(id, pub, staffUuid, java.time.Instant.now());
+                if (m == null) return ApiResponse.error("NOT_FOUND", "Item not found: " + id);
+                logger.info("Lore item " + id + (pub ? " published" : " unpublished") + " by " + staffUuid);
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("id", id);
+                out.putAll(m);
+                return ApiResponse.success(out);
+            } catch (Exception e) {
+                logger.error("Error publishing lore item " + id, e);
+                return ApiResponse.error("INTERNAL_ERROR", "An unexpected error occurred.");
+            }
+        });
     }
 
     @Override

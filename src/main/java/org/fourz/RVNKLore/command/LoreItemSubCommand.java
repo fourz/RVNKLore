@@ -34,6 +34,7 @@ public class LoreItemSubCommand implements SubCommand {
         subCommands.put("presets", new LoreItemPresetsSubCommand(plugin, plugin.getLoreManager().getItemManager()));
         subCommands.put("pool", new LoreItemPoolSubCommand(plugin, plugin.getLoreManager().getItemManager()));
         subCommands.put("preset", new LoreItemPresetSubCommand(plugin, plugin.getLoreManager().getItemManager()));
+        subCommands.put("publish", new LoreItemPublishSubCommand(plugin));
     }
 
     @Override
