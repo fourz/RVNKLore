@@ -109,6 +109,12 @@ public class LoreHereSubCommand implements SubCommand {
             sender.sendMessage(ChatColor.GRAY + "Size: " + top.getWidth() + " x " + top.getHeight()
                 + " (" + top.getArea() + " blocks), corners " + a.getBlockX() + "," + a.getBlockZ()
                 + " to " + b.getBlockX() + "," + b.getBlockZ());
+            if (plugin.getSettlementModule() != null) {
+                final long topId = top.getID();
+                plugin.getSettlementModule().cache().forClaim(topId).ifPresent(st ->
+                        sender.sendMessage(ChatColor.YELLOW + "Settlement: " + ChatColor.WHITE + st.name()
+                                + ChatColor.GRAY + " (" + st.kind().toLowerCase() + ") - /settlement info"));
+            }
             if (claim != top) {
                 sender.sendMessage(ChatColor.GRAY + "You are in subdivision #" + claim.getID() + ".");
             }

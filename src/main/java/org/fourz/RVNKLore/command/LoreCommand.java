@@ -71,8 +71,9 @@ public class LoreCommand implements CommandExecutor, TabCompleter {
         registerSubCommand("share", new LoreShareSubCommand(plugin));
         registerSubCommand("prefs", new LorePrefsSubCommand(plugin));
         registerSubCommand("dynmap", new LoreDynmapSubCommand(plugin));
-        registerSubCommand("registerfaction", new LoreRegisterFactionSubCommand(plugin));
-        registerSubCommand("faction", new org.fourz.RVNKLore.command.faction.LoreFactionSubCommand(plugin));
+        // Factions are settlements now (#2722, spec 2026-12-27 #3): staff set kind 'faction'.
+        registerSubCommand("registerfaction", new RetiredSubCommand("/lore registerfaction"));
+        registerSubCommand("faction", new RetiredSubCommand("/lore faction"));
         registerSubCommand("here", new LoreHereSubCommand(plugin));
 
         logger.debug("Registered " + subCommands.size() + " subcommands successfully");

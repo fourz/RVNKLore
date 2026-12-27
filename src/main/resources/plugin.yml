@@ -25,8 +25,23 @@ commands:
   wings:
     description: Elytra tier, durability, upgrade and repair (#2730)
     usage: /wings [upgrade|repair] [wizbucks|points]
+  settlement:
+    description: Settlements from your land claims (#2722)
+    usage: /settlement <create|info|list|invites|invite|accept|decline|remove|leave|successor|admin>
+    permission: rvnklore.settlement
+  estate:
+    description: Stewards for your estate - they may accept settlement invites and add or remove your claims (#2722)
+    usage: /estate steward <add|remove|list> [player]
+    permission: rvnklore.settlement
 
 permissions:
+  # Settlements (#2722)
+  rvnklore.settlement:
+    description: Found and join settlements, name estate stewards
+    default: true
+  rvnklore.settlement.admin:
+    description: Staff settlement tools (rename, dissolve, kind, founder, add, remove, radius, reconcile)
+    default: op
   # Elytra wings tiers (#2730). Off unless wings.enabled is true in config.yml.
   rvnklore.wings:
     description: Use /wings (info, upgrade, repair)
