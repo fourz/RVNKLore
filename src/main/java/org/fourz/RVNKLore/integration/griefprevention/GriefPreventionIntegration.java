@@ -124,44 +124,52 @@ public class GriefPreventionIntegration implements Listener {
         if (!enabled || dataStore == null) {
             return;
         }
+        Location to = event.getTo();
+        Location from = event.getFrom();
+        // Only check on block changes, not sub-block movement
+        if (to == null || (to.getBlockX() == from.getBlockX() &&
+                           to.getBlockY() == from.getBlockY() &&
+                           to.getBlockZ() == from.getBlockZ())) {
+            return;
+        }
+        claimChange(event.getPlayer(), from, to);
+    }
 
-        Player player = event.getPlayer();
-        UUID playerUuid = player.getUniqueId();
+    /**
+     * A teleport into a claim (/home, /tp, /world tp, a portal) counts as entering it (#2867). Bukkit
+     * gives {@link PlayerTeleportEvent} its own handler list, so {@link #onPlayerMove} never sees it.
+     */
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (!enabled || dataStore == null || event.getTo() == null) {
+            return;
+        }
+        claimChange(event.getPlayer(), event.getFrom(), event.getTo());
+    }
 
+    /** Compares the top-level claims at {@code from} and {@code to}; on a change, tells the listener and checks discovery. */
+    private void claimChange(Player player, Location from, Location to) {
         try {
-            Location to = event.getTo();
-            Location from = event.getFrom();
-
-            // Only check on block changes, not sub-block movement
-            if (to == null || (to.getBlockX() == from.getBlockX() &&
-                               to.getBlockY() == from.getBlockY() &&
-                               to.getBlockZ() == from.getBlockZ())) {
-                return;
-            }
-
-            Claim previousClaim = getClaimAt(from).orElse(null);
-            Claim currentClaim = getClaimAt(to).orElse(null);
+            Claim previousClaim = from.getWorld() == null ? null : getClaimAt(from).orElse(null);
+            Claim currentClaim = to.getWorld() == null ? null : getClaimAt(to).orElse(null);
 
             // Compare top-level claims: a subdivision belongs to its parent's lore and settlement (#2722)
             previousClaim = topOf(previousClaim);
             currentClaim = topOf(currentClaim);
             Long previousClaimId = previousClaim != null ? previousClaim.getID() : null;
             Long currentClaimId = currentClaim != null ? currentClaim.getID() : null;
-            if (!java.util.Objects.equals(previousClaimId, currentClaimId) && claimChangeListener != null) {
+            if (java.util.Objects.equals(previousClaimId, currentClaimId)) {
+                return;
+            }
+            if (claimChangeListener != null) {
                 try {
                     claimChangeListener.accept(player, currentClaimId);
                 } catch (RuntimeException ex) {
                     logger.debug("Claim change listener failed: " + ex.getMessage());
                 }
             }
-
-            // If claim changed, check for discovery
-            if ((previousClaimId == null && currentClaimId != null) ||
-                (previousClaimId != null && !previousClaimId.equals(currentClaimId))) {
-                // Player entered a new claim (or left a claim)
-                if (currentClaimId != null) {
-                    triggerClaimEnterDiscovery(player, currentClaim);
-                }
+            if (currentClaim != null) {
+                triggerClaimEnterDiscovery(player, currentClaim);
             }
         } catch (Exception e) {
             logger.debug("Error checking claim entry for " + player.getName() + ": " + e.getMessage());
