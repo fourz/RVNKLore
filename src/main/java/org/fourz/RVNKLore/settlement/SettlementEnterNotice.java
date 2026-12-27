@@ -17,10 +17,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * Action bar "Entering &lt;name&gt;" once per visit (#2722, spec 2026-12-27 #6). A visit ends when the
- * player stands in land that is in no settlement, or in another settlement. Off unless
- * {@code settlements.enter-notice} is true; each player can turn it off with the
- * {@code rvnklore/settlement_enter} preference; quiet mode turns it off too.
+ * Action bar "Entering &lt;name&gt;" once per visit (#2722) and "Leaving &lt;name&gt;" when the visit ends
+ * (#2862). A visit ends when the player stands in land that is in no settlement, or in another
+ * settlement (then only "Entering" the new one shows). {@code settlements.enter-notice} and
+ * {@code settlements.exit-notice} switch each on (both off by default); the player's
+ * {@code rvnklore/settlement_enter} preference turns both off for them; quiet mode turns both off.
  */
 public final class SettlementEnterNotice implements BiConsumer<Player, Long> {
 
@@ -30,7 +31,27 @@ public final class SettlementEnterNotice implements BiConsumer<Player, Long> {
     private final SettlementCache cache;
     private final Supplier<SettlementSettings> settings;
     private final BooleanSupplier quiet;
-    private final Map<UUID, Integer> inside = new ConcurrentHashMap<>();
+    private final Map<UUID, SettlementCache.Entry> inside = new ConcurrentHashMap<>();
+
+    /** What to show when the settlement under a player changes. */
+    public enum Kind { ENTER, LEAVE }
+
+    /** A notice to show, or null for none. */
+    public record Notice(Kind kind, String name) { }
+
+    /**
+     * The notice for a move from {@code was} to {@code now} (either may be null = no settlement).
+     * Pure, for tests: same settlement = nothing; into a settlement = ENTER (also when coming from
+     * another one); out to land with no settlement = LEAVE.
+     */
+    public static Notice decide(SettlementCache.Entry was, SettlementCache.Entry now, boolean enterOn, boolean exitOn) {
+        if (now != null) {
+            if (was != null && was.id() == now.id()) return null;
+            return enterOn ? new Notice(Kind.ENTER, now.name()) : null;
+        }
+        if (was == null) return null;
+        return exitOn ? new Notice(Kind.LEAVE, was.name()) : null;
+    }
 
     public SettlementEnterNotice(Plugin plugin, SettlementCache cache, Supplier<SettlementSettings> settings, BooleanSupplier quiet) {
         this.plugin = plugin;
@@ -43,30 +64,31 @@ public final class SettlementEnterNotice implements BiConsumer<Player, Long> {
     @Override
     public void accept(Player player, Long topClaimId) {
         UUID id = player.getUniqueId();
-        SettlementCache.Entry e = topClaimId == null ? null : cache.forClaim(topClaimId).orElse(null);
-        if (e == null) {
-            inside.remove(id);
-            return;
-        }
-        Integer was = inside.put(id, e.id());
-        if (was != null && was == e.id()) return;          // same visit: claim to claim inside one settlement
-        if (!settings.get().enterNotice() || quiet.getAsBoolean()) return;
+        SettlementCache.Entry now = topClaimId == null ? null : cache.forClaim(topClaimId).orElse(null);
+        SettlementCache.Entry was = now == null ? inside.remove(id) : inside.put(id, now);
+        SettlementSettings c = settings.get();
+        Notice n = decide(was, now, c.enterNotice(), c.exitNotice());
+        if (n == null || quiet.getAsBoolean()) return;
         PlayerPreferencesService prefs = RVNKCore.getServiceSafe(PlayerPreferencesService.class);
         if (prefs == null) {
-            show(player, e);
+            show(player, n);
             return;
         }
         prefs.isNotificationEnabled(id, "rvnklore", PREF_KEY).whenComplete((on, err) -> {
             if (err == null && Boolean.FALSE.equals(on)) return;
             Bukkit.getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && Integer.valueOf(e.id()).equals(inside.get(id))) show(player, e);
+                if (!player.isOnline()) return;
+                // Still where the notice is about: inside for ENTER, outside every settlement for LEAVE
+                SettlementCache.Entry here = inside.get(id);
+                boolean still = n.kind() == Kind.ENTER ? here != null && here.name().equals(n.name()) : here == null;
+                if (still) show(player, n);
             });
         });
     }
 
-    private static void show(Player p, SettlementCache.Entry e) {
-        p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                new TextComponent(ChatColor.GOLD + "Entering " + ChatColor.YELLOW + e.name()));
+    private static void show(Player p, Notice n) {
+        p.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(
+                ChatColor.GOLD + (n.kind() == Kind.ENTER ? "Entering " : "Leaving ") + ChatColor.YELLOW + n.name()));
     }
 
     public void forget(UUID player) {

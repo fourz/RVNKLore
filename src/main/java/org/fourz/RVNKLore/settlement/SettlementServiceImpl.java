@@ -375,8 +375,8 @@ public final class SettlementServiceImpl implements ISettlementService {
         return act(owner, null, f -> {
             if (steward == null || steward.equals(owner)) return fail(Status.INVALID, "Name another player.");
             store.addSteward(owner, steward, clock.getAsLong());
-            hooks.tell(steward, "You are now a steward of an estate: you may accept settlement invites and add or remove its claims.");
-            return SettlementResult.ok(null, "Steward added. They may accept invites and add or remove your claims, nothing else.");
+            hooks.tell(steward, "You are now a steward: you can accept settlement invites and add or remove that player's claims for them.");
+            return SettlementResult.ok(null, "Steward added: they can now accept settlement invites and add or remove your claims for you.");
         });
     }
 

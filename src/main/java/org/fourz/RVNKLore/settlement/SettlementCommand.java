@@ -282,7 +282,7 @@ public final class SettlementCommand implements TabExecutor {
     private boolean estate(CommandSender s, String[] a) {
         if (!(s instanceof Player p)) { s.sendMessage(ChatColor.RED + "✖ Only a player can do this."); return true; }
         if (a.length < 2 || !a[0].equalsIgnoreCase("steward")) {
-            s.sendMessage(ChatColor.GOLD + "/estate steward add|remove <player>" + g(" - a steward may accept invites and add or remove your claims, nothing else"));
+            s.sendMessage(ChatColor.GOLD + "/estate steward add|remove <player>" + g(" - a steward can accept settlement invites and add or remove your claims for you"));
             s.sendMessage(ChatColor.GOLD + "/estate steward list");
             return true;
         }
