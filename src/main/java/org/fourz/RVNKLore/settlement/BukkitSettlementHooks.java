@@ -45,6 +45,7 @@ public final class BukkitSettlementHooks implements SettlementHooks {
     private final ISettlementStore store;
     private final SettlementCache cache;
     private final LogManager logger;
+    private volatile Runnable afterChange = () -> { };
 
     public BukkitSettlementHooks(RVNKLore plugin, ISettlementStore store, SettlementCache cache) {
         this.plugin = plugin;
@@ -177,6 +178,11 @@ public final class BukkitSettlementHooks implements SettlementHooks {
         });
     }
 
+    /** Run after every successful write, once the cache is fresh (the map layer, #2723). */
+    public void setAfterChange(Runnable r) {
+        afterChange = r == null ? () -> { } : r;
+    }
+
     @Override
     public void changed() {
         try {
@@ -184,5 +190,6 @@ public final class BukkitSettlementHooks implements SettlementHooks {
         } catch (RuntimeException e) {
             logger.warning("Settlement cache refresh failed: " + e.getMessage());
         }
+        afterChange.run();
     }
 }

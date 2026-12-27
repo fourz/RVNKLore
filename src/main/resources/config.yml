@@ -235,6 +235,11 @@ settlements:
   invite-days: 7
   # How often claims are checked against GriefPrevention (deleted, transferred, banned founder).
   reconcile-minutes: 30
+  # "Settlements" Dynmap layer (#2723): one area per member claim and a label marker per settlement.
+  # Needs Dynmap. Existing servers without these keys get the code defaults (on, 10 minutes).
+  map-layer: true
+  # Redraw timer; settlement changes also redraw at once. Read at enable.
+  map-refresh-minutes: 10
 
 wings:
   enabled: false

@@ -12,7 +12,10 @@ import org.fourz.RVNKLore.config.ConfigManager;
 import org.fourz.RVNKLore.lore.LoreType;
 import org.fourz.rvnkcore.util.log.LogManager;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -30,6 +33,10 @@ public class DynmapIntegration implements Listener {
     private LoreMarkerManager markerManager;
     private CollectionMarkerManager collectionMarkerManager;
     private DynmapMarkerReader markerReader;
+    private SettlementMarkerWriter settlementWriter;
+    private Object mapManager;
+    private Method mapManagerGetWorld;
+    private boolean worldLookupFailed = false;
     private boolean enabled = false;
 
     public DynmapIntegration(RVNKLore plugin) {
@@ -75,8 +82,10 @@ public class DynmapIntegration implements Listener {
             plugin.getServer().getPluginManager().registerEvents(collectionMarkerManager, plugin);
 
             markerReader = new DynmapMarkerReader(markerApi, logger);
+            settlementWriter = new SettlementMarkerWriter(markerApi);
             enabled = true;
             logger.debug("Dynmap integration activated - " + loreMarkerSets.size() + " per-type marker layers created");
+            requestSettlementRedraw();
             return true;
         } catch (Exception e) {
             logger.warning("Failed to initialize Dynmap integration: " + e.getMessage());
@@ -146,7 +155,69 @@ public class DynmapIntegration implements Listener {
         }
     }
 
+    /** Dynmap came up after settlements started: draw the settlement layer now (#2723). */
+    private void requestSettlementRedraw() {
+        try {
+            org.fourz.RVNKLore.settlement.SettlementModule m = plugin.getSettlementModule();
+            if (m != null) m.requestMapRedraw();
+        } catch (Throwable t) {
+            // settlements off, or an RVNKCore without the settlement classes
+        }
+    }
+
+    /**
+     * Draws the settlement layer (#2723). Main thread only.
+     *
+     * @return markers in the layer after the write, or -1 when Dynmap is not active
+     */
+    public int drawSettlements(List<org.fourz.RVNKLore.settlement.SettlementMapModel.Drawing> drawings) {
+        if (!enabled || settlementWriter == null) return -1;
+        return settlementWriter.apply(drawings);
+    }
+
+    /** Removes the settlement layer (map layer turned off). Main thread only. */
+    public void clearSettlements() {
+        if (settlementWriter != null) settlementWriter.clear();
+    }
+
+    /**
+     * True when Dynmap has a map for this world. Reads Dynmap's MapManager by reflection (it is not in
+     * the API jar); when that is not possible every world counts as known.
+     */
+    public boolean isWorldKnown(String world) {
+        if (!enabled) return false;
+        if (worldLookupFailed) return true;
+        try {
+            if (mapManagerGetWorld == null) {
+                org.bukkit.plugin.Plugin dp = plugin.getServer().getPluginManager().getPlugin("dynmap");
+                if (dp == null) return false;
+                Class<?> mm = Class.forName("org.dynmap.MapManager", false, dp.getClass().getClassLoader());
+                Field f = mm.getField("mapman");
+                mapManager = f.get(null);
+                if (mapManager == null) return true;
+                mapManagerGetWorld = mm.getMethod("getWorld", String.class);
+            }
+            return mapManagerGetWorld.invoke(mapManager, world) != null;
+        } catch (Throwable t) {
+            worldLookupFailed = true;
+            logger.debug("Dynmap world lookup not available (" + t.getClass().getSimpleName()
+                    + "); settlement claims are drawn on every loaded world");
+            return true;
+        }
+    }
+
     public void cleanup() {
+        if (settlementWriter != null) {
+            try {
+                settlementWriter.clear();
+            } catch (Exception e) {
+                // Dynmap may be shutting down
+            }
+            settlementWriter = null;
+        }
+        mapManager = null;
+        mapManagerGetWorld = null;
+        worldLookupFailed = false;
         if (markerManager != null) {
             markerManager.cleanup();
             markerManager = null;

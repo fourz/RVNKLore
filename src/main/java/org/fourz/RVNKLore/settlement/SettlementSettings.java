@@ -7,12 +7,13 @@ import org.bukkit.configuration.ConfigurationSection;
  * their config.yml, so a missing section must still work (#1563).
  */
 public record SettlementSettings(boolean enterNotice, boolean exitNotice, int villageFrom, int townFrom, int cityFrom,
-                                 int inviteDays, int reconcileMinutes, int maxRadius) {
+                                 int inviteDays, int reconcileMinutes, int maxRadius,
+                                 boolean mapLayer, int mapRefreshMinutes) {
 
     public static final String NAME_RULE = "^[a-zA-Z0-9 -]{3,32}$";
 
     public static SettlementSettings defaults() {
-        return new SettlementSettings(false, false, 2, 5, 10, 7, 30, 256);
+        return new SettlementSettings(false, false, 2, 5, 10, 7, 30, 256, true, 10);
     }
 
     public static SettlementSettings from(ConfigurationSection s) {
@@ -25,7 +26,9 @@ public record SettlementSettings(boolean enterNotice, boolean exitNotice, int vi
                 s.getBoolean("exit-notice", d.exitNotice()), village, town, city,
                 Math.max(1, s.getInt("invite-days", d.inviteDays())),
                 Math.max(5, s.getInt("reconcile-minutes", d.reconcileMinutes())),
-                Math.max(16, s.getInt("max-radius", d.maxRadius())));
+                Math.max(16, s.getInt("max-radius", d.maxRadius())),
+                s.getBoolean("map-layer", d.mapLayer()),
+                Math.max(1, s.getInt("map-refresh-minutes", d.mapRefreshMinutes())));
     }
 
     /** A name players may use: 3-32 letters, digits, spaces and hyphens (the CITY lore name rule). */
