@@ -157,6 +157,17 @@ Books can be:
 - Epic
 - Legendary
 
+## What Is Here? (`/lore here`)
+
+Stand anywhere and type `/lore here` to see:
+- the land claim you are standing in, its owner and its size (a subdivision shows its parent claim);
+- the settlement that claim belongs to, if any;
+- the lore tied to that claim;
+- location lore nearby.
+
+`/lore here near [radius]` lists the claims around you (default 64 blocks, at most 256). Trust lists
+(who may build or open containers) are shown only to the claim's owner and to staff.
+
 ## Settlements
 
 Group land claims under one name with `/settlement`; staff tools under `/settlement admin`. Full guide: [settlements.md](settlements.md).
@@ -248,6 +259,7 @@ A: No, seasonal collections have limited availability windows (e.g., Winter coll
 | `/lore list [type]` | List lore entries |
 | `/lore get <name>` | View specific entry |
 | `/lore search <keyword>` | Search for lore |
+| `/lore here [near [radius]]` | The claim, settlement and lore where you stand |
 | `/lore browse [type]` | Open GUI browser |
 | `/lore collection list` | View all collections |
 | `/lore collection view <id>` | View collection details |

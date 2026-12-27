@@ -223,7 +223,7 @@ discord:
 # RVNKCore 1.5.174+. Existing servers keep their config.yml: every key below has the same default
 # in code, so add the section only where you change something.
 settlements:
-  # Action bar "Entering <name>" once per visit. Event: true. Production: false.
+  # Action bar "Entering <name>" once per visit. Event and production set it to true by hand (Derek, 2026-12-27).
   enter-notice: false
   # The kind follows the member count unless staff lock it: estate below village-from.
   kind:
