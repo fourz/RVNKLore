@@ -435,7 +435,8 @@ public final class SettlementServiceImpl implements ISettlementService {
                 after = reload(s.id());
             }
             hooks.renamed(after);
-            return SettlementResult.ok(after, s.name() + " is now a " + after.kind().name().toLowerCase()
+            String k = after.kind().name().toLowerCase();
+            return SettlementResult.ok(after, s.name() + " is now " + ("aeiou".indexOf(k.charAt(0)) >= 0 ? "an " : "a ") + k
                     + (after.kindLocked() ? " (locked by staff)." : " (follows its size)."));
         });
     }
