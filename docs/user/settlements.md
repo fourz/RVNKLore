@@ -36,7 +36,7 @@ last claim leaves is dissolved.
 approve it, players who walk into any of the settlement's claims find it (a discovery, which
 counts for badges). On a server in quiet mode the find is recorded without a popup.
 
-**Enter notice:** where the server turns it on (`settlements.enter-notice`), the action bar shows
+**Enter notice:** where the server turns it on (`settlements.enter-notice`; on for Event and production since 2026-12-27), the action bar shows
 "Entering <name>" once per visit. Turn it off for yourself with the `settlement_enter`
 notification preference (`/pref`).
 
@@ -75,7 +75,7 @@ Every key has the same default in code, so a server without the section works.
 
 ```yaml
 settlements:
-  enter-notice: false     # Event: true, production: false
+  enter-notice: false     # code default; Event and production both set it to true (Derek, 2026-12-27)
   kind: {village-from: 2, town-from: 5, city-from: 10}
   invite-days: 7
   reconcile-minutes: 30
