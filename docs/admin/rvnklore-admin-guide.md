@@ -238,6 +238,10 @@ View detailed achievement progress for a specific player.
 ```
 Access diagnostic and debugging tools (permission: `rvnklore.admin`).
 
+## Settlements
+
+Group land claims under one name with `/settlement`; staff tools under `/settlement admin`. Full guide: [settlements.md](../user/settlements.md).
+
 ## Staff Workflow: Approving Lore
 
 1. Player submits lore: `/lore add LANDMARK "Old Tower" A crumbling stone tower...`

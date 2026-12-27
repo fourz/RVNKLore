@@ -79,6 +79,7 @@ public class RVNKLore extends JavaPlugin {
 
     // GriefPrevention integration
     private GriefPreventionIntegration gpIntegration = null;
+    private org.fourz.RVNKLore.settlement.SettlementModule settlementModule = null;
 
     // RVNKWorlds integration
     private WorldLifecycleListener worldLifecycleListener = null;
@@ -236,6 +237,7 @@ public class RVNKLore extends JavaPlugin {
 
         // Register GriefPrevention integration if available
         registerGriefPrevention();
+        registerSettlements();
 
         // Register RVNKWorlds integration if available
         registerRVNKWorlds();
@@ -557,9 +559,39 @@ public class RVNKLore extends JavaPlugin {
     }
 
     /**
+     * Settlements (#2722): needs GriefPrevention and RVNKCore 1.5.174+. Every failure, including a
+     * missing class on an older RVNKCore, leaves the rest of RVNKLore running.
+     */
+    private void registerSettlements() {
+        if (gpIntegration == null || !gpIntegration.isEnabled()) {
+            logger.debug("Settlements off: GriefPrevention integration not active");
+            return;
+        }
+        try {
+            settlementModule = org.fourz.RVNKLore.settlement.SettlementModule.start(this, gpIntegration);
+        } catch (Throwable t) {
+            logger.warning("Settlements failed to start: " + t.getClass().getSimpleName() + ": " + t.getMessage());
+            settlementModule = null;
+        }
+    }
+
+    /** The settlement module, or null when settlements are off on this server. */
+    public org.fourz.RVNKLore.settlement.SettlementModule getSettlementModule() {
+        return settlementModule;
+    }
+
+    /**
      * Cleans up GriefPrevention integration.
      */
     private void unregisterGriefPrevention() {
+        if (settlementModule != null) {
+            try {
+                settlementModule.stop();
+            } catch (Throwable ignored) {
+                // shutting down
+            }
+            settlementModule = null;
+        }
         if (gpIntegration != null) {
             gpIntegration.cleanup();
             gpIntegration = null;
@@ -975,7 +1007,9 @@ public class RVNKLore extends JavaPlugin {
                     new NotificationTypeDefinition("rvnklore", "achievement",
                             "Achievement unlocked notifications", true),
                     new NotificationTypeDefinition("rvnklore", "collection_completion",
-                            "Collection completion announcements", true)
+                            "Collection completion announcements", true),
+                    new NotificationTypeDefinition("rvnklore", "settlement_enter",
+                            "Entering a settlement (action bar)", true)
             );
 
             prefsService.registerNotificationTypes("rvnklore", types);

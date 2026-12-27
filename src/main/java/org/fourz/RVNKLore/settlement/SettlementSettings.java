@@ -1,0 +1,34 @@
+package org.fourz.RVNKLore.settlement;
+
+import org.bukkit.configuration.ConfigurationSection;
+
+/**
+ * {@code settlements.*} in config.yml (#2722). Every key has a code default: existing servers keep
+ * their config.yml, so a missing section must still work (#1563).
+ */
+public record SettlementSettings(boolean enterNotice, int villageFrom, int townFrom, int cityFrom,
+                                 int inviteDays, int reconcileMinutes, int maxRadius) {
+
+    public static final String NAME_RULE = "^[a-zA-Z0-9 -]{3,32}$";
+
+    public static SettlementSettings defaults() {
+        return new SettlementSettings(false, 2, 5, 10, 7, 30, 256);
+    }
+
+    public static SettlementSettings from(ConfigurationSection s) {
+        SettlementSettings d = defaults();
+        if (s == null) return d;
+        int village = Math.max(2, s.getInt("kind.village-from", d.villageFrom()));
+        int town = Math.max(village + 1, s.getInt("kind.town-from", d.townFrom()));
+        int city = Math.max(town + 1, s.getInt("kind.city-from", d.cityFrom()));
+        return new SettlementSettings(s.getBoolean("enter-notice", d.enterNotice()), village, town, city,
+                Math.max(1, s.getInt("invite-days", d.inviteDays())),
+                Math.max(5, s.getInt("reconcile-minutes", d.reconcileMinutes())),
+                Math.max(16, s.getInt("max-radius", d.maxRadius())));
+    }
+
+    /** A name players may use: 3-32 letters, digits, spaces and hyphens (the CITY lore name rule). */
+    public static boolean validName(String name) {
+        return name != null && name.trim().matches(NAME_RULE) && !name.trim().isEmpty();
+    }
+}

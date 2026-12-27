@@ -157,6 +157,10 @@ Books can be:
 - Epic
 - Legendary
 
+## Settlements
+
+Group land claims under one name with `/settlement`; staff tools under `/settlement admin`. Full guide: [settlements.md](settlements.md).
+
 ## Adding Your Own Lore
 
 You can contribute to the server's history by submitting lore entries (if permitted by server staff).

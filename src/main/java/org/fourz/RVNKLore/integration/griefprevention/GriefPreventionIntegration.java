@@ -39,6 +39,24 @@ public class GriefPreventionIntegration implements Listener {
 
     // Track previous claim for each player to detect claim transitions
     private final Map<UUID, Long> playerPreviousClaimIds = new ConcurrentHashMap<>();
+    /** Told when the top-level claim under a player changes (null = no claim); settlements' enter notice (#2722). */
+    private volatile java.util.function.BiConsumer<Player, Long> claimChangeListener;
+    /** This server's id; lore entries tagged with another server's id never match a claim here (#2722). */
+    private volatile String serverId;
+
+    public void setClaimChangeListener(java.util.function.BiConsumer<Player, Long> listener) {
+        this.claimChangeListener = listener;
+    }
+
+    public void setServerId(String serverId) {
+        this.serverId = serverId;
+    }
+
+    private static Claim topOf(Claim c) {
+        Claim t = c;
+        while (t != null && t.parent != null) t = t.parent;
+        return t;
+    }
 
     public GriefPreventionIntegration(RVNKLore plugin) {
         this.plugin = plugin;
@@ -124,8 +142,18 @@ public class GriefPreventionIntegration implements Listener {
             Claim previousClaim = getClaimAt(from).orElse(null);
             Claim currentClaim = getClaimAt(to).orElse(null);
 
+            // Compare top-level claims: a subdivision belongs to its parent's lore and settlement (#2722)
+            previousClaim = topOf(previousClaim);
+            currentClaim = topOf(currentClaim);
             Long previousClaimId = previousClaim != null ? previousClaim.getID() : null;
             Long currentClaimId = currentClaim != null ? currentClaim.getID() : null;
+            if (!java.util.Objects.equals(previousClaimId, currentClaimId) && claimChangeListener != null) {
+                try {
+                    claimChangeListener.accept(player, currentClaimId);
+                } catch (RuntimeException ex) {
+                    logger.debug("Claim change listener failed: " + ex.getMessage());
+                }
+            }
 
             // If claim changed, check for discovery
             if ((previousClaimId == null && currentClaimId != null) ||
@@ -157,7 +185,11 @@ public class GriefPreventionIntegration implements Listener {
 
             // Any entry tied to this claim through claim_ids (#2718: this read claim_id, which no
             // command writes, so faction territory never fired a discovery)
+            String here = serverId;
             for (LoreEntry entry : allEntries) {
+                // A settlement page lists claim ids of its own server; skip another server's (#2722)
+                String tagged = entry.getMetadata("settlement_server");
+                if (tagged != null && !tagged.isEmpty() && here != null && !tagged.equals(here)) continue;
                 if (ClaimIds.of(entry).contains(claim.getID())) {
                     discoveryManager.triggerDiscovery(
                         player,
