@@ -28,6 +28,7 @@ public final class SettlementModule {
     private final SettlementCache cache = new SettlementCache();
     private SettlementServiceImpl service;
     private BukkitTask reconcileTask;
+    private SettlementMapLayer mapLayer;
 
     private SettlementModule(RVNKLore plugin) {
         this.plugin = plugin;
@@ -39,6 +40,11 @@ public final class SettlementModule {
 
     public SettlementServiceImpl service() {
         return service;
+    }
+
+    /** Redraw the Dynmap settlement layer soon (#2723); no-op when the layer is off. Any thread. */
+    public void requestMapRedraw() {
+        if (mapLayer != null) mapLayer.requestRedraw();
     }
 
     /** @return the module, or null when settlements cannot run here */
@@ -99,12 +105,19 @@ public final class SettlementModule {
                 .whenComplete((n, e) -> {
                     if (n != null && n > 0) log.info("Settlement reconcile: " + n + " changes");
                 }), 20L * 60L, period);
-        log.info("Settlements enabled (server " + store.serverId() + ", enter-notice " + settings.get().enterNotice() + ")");
+        if (settings.get().mapLayer()) {
+            m.mapLayer = new SettlementMapLayer(plugin, store, claims, settings);
+            m.mapLayer.start();
+            hooks.setAfterChange(m.mapLayer::requestRedraw);
+        }
+        log.info("Settlements enabled (server " + store.serverId() + ", enter-notice " + settings.get().enterNotice()
+                + ", map-layer " + settings.get().mapLayer() + ")");
         return m;
     }
 
     public void stop() {
         if (reconcileTask != null) reconcileTask.cancel();
+        if (mapLayer != null) mapLayer.stop();
         try {
             RVNKCore core = RVNKCore.getInstance();
             if (core != null) core.getServiceRegistry().unregisterService(ISettlementService.class);

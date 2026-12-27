@@ -48,6 +48,25 @@ preference turns both notices off for you.
 **Privacy:** players see settlement names, members and claim owners. Trust lists stay with the
 owner and staff.
 
+## Map layer
+
+Where Dynmap runs (Dev and production; Event has no map), the map has a **Settlements** layer
+(marker set `rvnklore_settlements`, #2723):
+
+- Each member claim is a rectangle. All claims of one settlement have the same colour, made from
+  the settlement id, so the colour does not change between redraws.
+- One label marker per settlement, at the centre of its largest claim: "Name (Kind, N members)".
+- The popup shows the name, the kind and the member count. When staff have approved the
+  settlement's CITY lore page, the popup also names that page. It shows no trust lists, no member
+  names and no player positions.
+- A claim is not drawn when GriefPrevention no longer has it, or its world is not loaded on this
+  server or has no Dynmap map. A settlement with no claim left to draw has no markers.
+- The layer redraws a few seconds after any settlement change, and every `map-refresh-minutes`.
+  A lore approval or a world that loads later shows up on the next timed redraw.
+
+Marker ids: `rvnklore_settlement_<id>` (label) and `rvnklore_settlement_<id>_claim_<claimId>` (area).
+Console check: `dmarker list set:rvnklore_settlements` and `dmarker listareas set:rvnklore_settlements`.
+
 ## For staff (`rvnklore.settlement.admin`)
 
 | Command | What it does |
@@ -85,6 +104,8 @@ settlements:
   kind: {village-from: 2, town-from: 5, city-from: 10}
   invite-days: 7
   reconcile-minutes: 30
+  map-layer: true         # the Dynmap "Settlements" layer (#2723); false removes it
+  map-refresh-minutes: 10 # redraw timer, read at enable; changes also redraw at once
 ```
 
 ### Retired
