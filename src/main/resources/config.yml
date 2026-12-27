@@ -225,6 +225,8 @@ discord:
 settlements:
   # Action bar "Entering <name>" once per visit. Event and production set it to true by hand (Derek, 2026-12-27).
   enter-notice: false
+  # Action bar "Leaving <name>" when a visit ends (#2862). The same player preference turns it off.
+  exit-notice: false
   # The kind follows the member count unless staff lock it: estate below village-from.
   kind:
     village-from: 2

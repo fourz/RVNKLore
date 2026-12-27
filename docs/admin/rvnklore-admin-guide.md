@@ -242,6 +242,13 @@ Access diagnostic and debugging tools (permission: `rvnklore.admin`).
 
 Group land claims under one name with `/settlement`; staff tools under `/settlement admin`. Full guide: [settlements.md](../user/settlements.md).
 
+**Approving a settlement's lore page.** Founding a settlement makes a **pending CITY lore entry** with the
+settlement's name, and staff see a line with its id: "<player> founded the settlement <name>. Its lore page
+waits for approval: /lore approve <id>". Read it first (`/lore get <id>`), then `/lore approve <id>` or
+`/lore reject <id>`. Once it is approved, players who walk into any of the settlement's claims find it
+(quiet on a server in `quiet` mode). Its `claim_ids` are kept in step by the plugin, so do not edit them by
+hand. A dissolved settlement's page keeps its text and loses its claims (`settlement_dissolved` is set).
+
 ## Staff Workflow: Approving Lore
 
 1. Player submits lore: `/lore add LANDMARK "Old Tower" A crumbling stone tower...`

@@ -21,7 +21,7 @@ different claims.
 | `/settlement remove <name>` | Take the claim you stand in out |
 | `/settlement leave <name>` | Take all your claims out and leave |
 | `/settlement successor <player> [name]` | Founder: hand the settlement to another member |
-| `/estate steward add\|remove\|list [player]` | Stewards may accept invites and add or remove **your** claims, nothing else |
+| `/estate steward add\|remove\|list [player]` | A steward can accept settlement invites and add or remove **your** claims for you |
 
 Type spaces in names as underscores: `/settlement info Willis_Landing`. A name is 3-32 letters,
 digits, spaces or hyphens, and is unique on the server.
@@ -39,6 +39,11 @@ counts for badges). On a server in quiet mode the find is recorded without a pop
 **Enter notice:** where the server turns it on (`settlements.enter-notice`; on for Event and production since 2026-12-27), the action bar shows
 "Entering <name>" once per visit. Turn it off for yourself with the `settlement_enter`
 notification preference (`/pref`).
+
+**Leave notice:** where the server turns it on (`settlements.exit-notice`, off by default), the action
+bar shows "Leaving <name>" when you walk out of a settlement into land that is in no settlement. Going
+straight into another settlement shows only "Entering" the new one. The same `settlement_enter`
+preference turns both notices off for you.
 
 **Privacy:** players see settlement names, members and claim owners. Trust lists stay with the
 owner and staff.
@@ -76,6 +81,7 @@ Every key has the same default in code, so a server without the section works.
 ```yaml
 settlements:
   enter-notice: false     # code default; Event and production both set it to true (Derek, 2026-12-27)
+  exit-notice: false      # "Leaving <name>" (#2862)
   kind: {village-from: 2, town-from: 5, city-from: 10}
   invite-days: 7
   reconcile-minutes: 30
