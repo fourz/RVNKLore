@@ -18,6 +18,8 @@ public class LoreCollection {
     private long createdAt;
     private String rewardEntryId;
     private String rewardAchievementId;
+    /** Locked collections count no progress for a player until a COLLECTION_UNLOCK reward unlocks them (#2870). */
+    private boolean locked;
 
     public LoreCollection(String id, String name, String description) {
         this.id = id;
@@ -95,6 +97,9 @@ public class LoreCollection {
 
     public String getRewardAchievementId() { return rewardAchievementId; }
     public void setRewardAchievementId(String rewardAchievementId) { this.rewardAchievementId = rewardAchievementId; }
+
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; }
 
     @Override
     public String toString() {

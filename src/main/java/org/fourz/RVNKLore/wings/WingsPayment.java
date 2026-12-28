@@ -58,7 +58,7 @@ public final class WingsPayment {
                         + (long) Math.floor(balance) + ", this costs " + cost + "."));
             }
             Object resp = eco.getClass().getMethod("withdrawPlayer", OfflinePlayer.class, double.class).invoke(eco, op, (double) cost);
-            boolean ok = (boolean) resp.getClass().getMethod("transactionSuccessful").invoke(resp);
+            boolean ok = (boolean) resp.getClass().getMethod("transactionSuccess").invoke(resp);
             return CompletableFuture.completedFuture(ok ? Charge.success() : Charge.failure("The wizbuck payment failed."));
         } catch (ReflectiveOperationException | ClassCastException e) {
             return CompletableFuture.completedFuture(Charge.failure("The wizbuck payment failed."));
@@ -78,7 +78,7 @@ public final class WingsPayment {
         try {
             Method dep = eco.getClass().getMethod("depositPlayer", OfflinePlayer.class, double.class);
             Object resp = dep.invoke(eco, Bukkit.getOfflinePlayer(player), (double) amount);
-            return CompletableFuture.completedFuture((boolean) resp.getClass().getMethod("transactionSuccessful").invoke(resp));
+            return CompletableFuture.completedFuture((boolean) resp.getClass().getMethod("transactionSuccess").invoke(resp));
         } catch (ReflectiveOperationException | ClassCastException e) {
             return CompletableFuture.completedFuture(false);
         }

@@ -74,42 +74,47 @@ Example: `/lore browse landmark` - View all landmarks
 
 ### 3. Collection System
 
-Collections are thematic groups of items you can collect. Complete collections to earn rewards!
+A collection is a set of lore items. Get every item in the set and the collection is complete,
+then claim its rewards.
+
+**How pieces count:** an item counts as soon as you get it: when it is given to you (a reward,
+a vote head, a book or item from staff), when you pick it up, or when you close an inventory with
+it in your bag. You keep the piece after that, so you can store or trade the item. Items you
+already had before collections were switched on count the next time you join.
 
 **View all collections:**
 ```
 /lore collection list
 ```
 
-**View collection details:**
+**View one collection:**
 ```
 /lore collection view <collection_id>
 ```
-Shows:
-- Collection name and description
-- Your completion progress (percentage)
-- All items in the collection
-- Which items you own (✓) and which you need (✖)
-- Rarity levels for each item
-- Collection rewards
+Shows the name, description and every item in the set, with ✓ for the ones you have and ✖ for
+the ones you still need.
 
 **Check your progress:**
 ```
 /lore collection progress
 ```
-Shows completion percentage for all collections.
+Shows each collection with how many pieces you have (for example `2/5 (40%)`), the ones you
+finished, and the ones with rewards still waiting. A locked collection opens when you complete the
+collection that unlocks it.
 
 **Claim collection rewards:**
 ```
 /lore collection claim <collection_id>
 ```
-You must complete 100% of a collection to claim rewards.
+You must have every piece. Each reward is paid once. If a reward cannot be paid right now (for
+example money while the economy is offline), claim again later: only the unpaid rewards are given.
 
-**Collection Themes:**
-- Seasonal collections (limited-time availability)
-- Legendary items
-- Quest rewards
-- Themed sets (e.g., MickeyHats)
+**Rewards** can be items, a lore item, money (wizbucks), a title, an achievement, a permission,
+or a new collection to unlock. A title shows with your achievements (badges).
+
+When you complete a collection you get a "Collection Complete!" message (unless you turned
+collection messages off with `/lore prefs`), and your first one earns the **Collector**
+achievement.
 
 ### 4. Achievement System
 
@@ -233,7 +238,7 @@ Additional permissions may be granted for:
 A: Some entries may be hidden until discovered, require special permissions, or be pending approval.
 
 **Q: How do I get items for collections?**
-A: Collection items come from gameplay, events, quests, voting rewards, and sometimes staff gifts.
+A: Collection items are lore items. They come from gameplay, events, quests, voting rewards, and sometimes staff gifts. A piece counts once you have had it in your inventory.
 
 **Q: Can I edit my lore submission?**
 A: Contact server staff to modify existing lore entries. Editing directly is not supported.
@@ -262,9 +267,9 @@ A: No, seasonal collections have limited availability windows (e.g., Winter coll
 | `/lore here [near [radius]]` | The claim, settlement and lore where you stand |
 | `/lore browse [type]` | Open GUI browser |
 | `/lore collection list` | View all collections |
-| `/lore collection view <id>` | View collection details |
-| `/lore collection progress` | Check your progress |
-| `/lore collection claim <id>` | Claim collection rewards |
+| `/lore collection view <id>` | See the items in a collection and which you have |
+| `/lore collection progress` | Your progress in every collection |
+| `/lore collection claim <id>` | Claim a completed collection's rewards |
 | `/lore achievement list` | List achievements |
 | `/lore achievement progress` | Check your achievements |
 | `/lore book list` | List available books |

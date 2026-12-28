@@ -210,6 +210,21 @@ Create a new collection.
 ```
 View all defined collections.
 
+**Collection commands (all console-capable):**
+
+| Command | Permission | Does |
+|---|---|---|
+| `/lore collection add <id> <theme> <name>` | `rvnklore.admin.collection.add` | Create a collection |
+| `/lore collection additem <id> <entry name>` | `rvnklore.admin.collection.additem` | Add a required lore entry |
+| `/lore collection removeitem <id> <entry name>` | `rvnklore.admin.collection.removeitem` | Remove a required entry |
+| `/lore collection delete <id> [confirm]` | `rvnklore.admin.collection.delete` | Delete a collection |
+| `/lore collection reward list <id>` | `rvnklore.admin.collection.reward` | List its rewards with their ids |
+| `/lore collection reward add <id> <type> <value>` | `rvnklore.admin.collection.reward` | Add a reward |
+| `/lore collection reward remove <id> <reward_id>` | `rvnklore.admin.collection.reward` | Remove a reward |
+| `/lore collection lock <id> <on\|off>` | `rvnklore.admin.collection.lock` | Lock or open a collection |
+| `/lore collection progress <player\|uuid>` | `rvnklore.collection.progress.others` (console always) | A player's progress |
+| `/lore collection claim <player> <id>` | console | Claim for an online player |
+
 ### Achievement Management
 
 **Grant achievement to player:**
@@ -263,16 +278,48 @@ hand. A dissolved settlement's page keeps its text and loses its claims (`settle
 
 ## Managing Collections
 
-Collections organize themed sets of items for players to collect.
+Collections are sets of lore items (Diablo-style sets). Each collection lists required lore
+entries; a player collects an entry by getting a lore item for it.
 
-**Creating a Collection:**
-1. Define collection: `/lore collection add winter_weapons "Winter Arsenal" "Legendary ice weapons"`
-2. Add items to collection (currently via database or API)
-3. Players can view and track progress: `/lore collection view winter_weapons`
+**Creating a collection:**
+1. `/lore collection add relics_of_alphac seasonal Relics of Alpha Centauri`
+2. Add each required entry: `/lore collection additem relics_of_alphac Excalibur`
+3. Add rewards (below). Check with `/lore collection view relics_of_alphac` and `reward list`.
 
-**Collection Rewards:**
-- Configured in database or via API
-- Players claim rewards at 100% completion: `/lore collection claim <id>`
+**How progress is recorded (#2870):** an entry counts when the plugin gives the player a lore item
+(any give: `/lore item give`, `/lore get --item`, books, vote heads, rewards), when the player picks
+one up, when they close an inventory holding one, two seconds after they join, and when they run
+`view`, `progress` or `claim`. Collected entries are stored in `player_collection_items`; the item
+does not have to stay in the inventory. When every required entry is collected the collection
+completes once: `completed_at` is stamped, the "Collection Complete!" message and the Discord
+webhook fire, and the `first_collection` achievement (plus any COLLECTION_COMPLETE achievement for
+that collection) is counted.
+
+**Rewards:** `/lore collection reward add <id> <type> <value>`. The value is a short form or raw
+JSON (starts with `{`):
+
+| Type | Short value | JSON |
+|---|---|---|
+| `money` (= `currency`) | `250` | `{"amount":250}` — Vault (wizbucks) |
+| `item` | `DIAMOND 3` | `{"material":"DIAMOND","quantity":3,"name":"..."}` |
+| `lore_item` | entry name or UUID | `{"entryId":"<uuid>"}` |
+| `permission` | `node [days]` | `{"permission":"node","duration_days":0}` — LuckPerms |
+| `command` | `say {player} did it` | `{"command":"..."}` — `{player}`, `{uuid}`, `{player_lower}` |
+| `achievement` | `<id> [Display Name]` | `{"achievementId":"id","name":"...","description":"...","points":10}` |
+| `title` | `The Archivist` | `{"title":"The Archivist","permission":"rvnklore.title.archivist"}` |
+| `collection_unlock` | `<collection_id>` | `{"collectionId":"..."}` |
+
+- An `achievement` reward with a `name` defines a custom achievement; without one it must name an
+  existing achievement (`first_collection`, `lore_seeker_10`, ...).
+- RVNKLore has no title or prefix system, so a `title` is kept as a badge: a custom achievement
+  `title_<slug>` named after the title. Add `permission` to also grant a node for a chat plugin.
+- `collection_unlock` opens a collection locked with `/lore collection lock <id> on`. A locked
+  collection records no progress for a player until they unlock it.
+- The collection row's own `reward_entry_id` / `reward_achievement_id` columns still pay too.
+
+Each reward pays once per player: it is reserved in the database before it is paid
+(`player_reward_claim`, or `player_collection_state` for the inline rewards), and released if the
+payout fails so the next claim retries it.
 
 ## Achievement System
 

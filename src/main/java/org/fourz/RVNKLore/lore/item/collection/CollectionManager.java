@@ -24,6 +24,16 @@ import org.fourz.RVNKLore.lore.item.collection.reward.RewardHandlerRegistry;
 import org.fourz.RVNKLore.lore.item.collection.event.CollectionChangeEvent;
 import org.fourz.RVNKLore.lore.item.collection.event.CollectionEventType;
 import org.fourz.RVNKLore.service.ICollectionService;
+import org.fourz.RVNKLore.achievement.Achievement;
+import org.fourz.RVNKLore.achievement.AchievementManager;
+import org.fourz.RVNKLore.lore.item.collection.progress.BukkitMainThread;
+import org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressStore;
+import org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressTracker;
+import org.fourz.RVNKLore.lore.item.collection.progress.CollectionSql;
+import org.fourz.RVNKLore.lore.item.collection.reward.CollectionAchievements;
+import org.fourz.RVNKLore.lore.item.collection.reward.CollectionUnlockRewardHandler;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,6 +56,10 @@ public class CollectionManager implements ICollectionService {
     private final Map<String, CollectionTheme> themes = new ConcurrentHashMap<>();
     private final RewardHandlerRegistry rewardHandlers;
     private final DatabaseHelper dbHelper;
+    /** One thread for all collection progress and claim work: no main-thread I/O, no races in-process (#2870). */
+    private final ExecutorService progressWorker;
+    private final CollectionProgressStore progressStore;
+    private final CollectionProgressTracker progressTracker;
 
     public CollectionManager(RVNKLore plugin) {
         this.plugin = plugin;
@@ -56,6 +70,34 @@ public class CollectionManager implements ICollectionService {
         // finished constructing.
         this.dbHelper = new DatabaseHelper(plugin);
         this.rewardHandlers = new RewardHandlerRegistry(plugin);
+        this.progressWorker = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "RVNKLore-collections");
+            t.setDaemon(true);
+            return t;
+        });
+        // Every table the store touches is cluster-shared (LoreTableScope), so reads use the
+        // cluster pool when there is one, matching where DatabaseHelper sends the writes (#1834).
+        this.progressStore = new CollectionProgressStore(
+                CollectionSql.of(dbHelper, sql -> {
+                    var dm = plugin.getDatabaseManager();
+                    DatabaseConnection pool = dm.getClusterConnection() != null ? dm.getClusterConnection() : dm.getDatabaseConnection();
+                    return pool.getConnection();
+                }),
+                base -> plugin.getDatabaseManager().getDatabaseConnection().table(base));
+        rewardHandlers.register(new CollectionUnlockRewardHandler(progressStore, this::getCollectionSync, logger));
+        this.progressTracker = new CollectionProgressTracker(
+                progressStore,
+                () -> new ArrayList<>(collections.values()),
+                rewardHandlers::getHandler,
+                collectionId -> {
+                    CollectionRewardRepository repo = getRewardRepository();
+                    return repo == null ? List.of() : repo.findByCollection(collectionId).join();
+                },
+                new BukkitMainThread(plugin),
+                this::onCollectionCompleted,
+                progressWorker,
+                logger::warning,
+                System::currentTimeMillis);
         initializeCollections();
         logger.debug("CollectionManager initialized with reward handlers");
     }
@@ -349,6 +391,8 @@ public class CollectionManager implements ICollectionService {
     }
 
     public void shutdown() {
+        // shutdownNow, never await: a queued claim may be waiting on the main thread, which is us.
+        progressWorker.shutdownNow();
         collections.clear();
         themes.clear();
         logger.debug("CollectionManager shutdown");
@@ -603,135 +647,118 @@ public class CollectionManager implements ICollectionService {
             logger.warning("Cannot handle completion for unknown collection: " + collectionId);
             return;
         }
-
-        logger.debug("Player " + playerId + " completed collection: " + collection.getName());
-
-        // Fire completion event for Discord webhook and other listeners
-        fireCollectionEvent(collection, playerId, CollectionEventType.COMPLETED, 0.99, 1.0);
-
-        // Mark completion timestamp in the database
-        ItemRepository repository = new ItemRepository(plugin, plugin.getDatabaseManager().getDatabaseConnection());
-        repository.markCollectionCompleted(playerId.toString(), collectionId, System.currentTimeMillis());
+        try {
+            // Stamped once in SQL; only the first caller signals (#2870).
+            if (progressStore.markCompletedOnce(playerId, collectionId, System.currentTimeMillis())) {
+                onCollectionCompleted(playerId, collection);
+            }
+        } catch (SQLException e) {
+            logger.warning("Could not stamp completion of " + collectionId + " for " + playerId + ": " + e.getMessage());
+        }
     }
 
     /**
-     * Grant collection rewards to a player (sync internal method)
-     * Validates rewards, executes handlers, and marks rewards as claimed in the database.
+     * The once-per-player completion signal (#2870): the async CollectionChangeEvent (in-game
+     * message via CollectionNotificationListener, Discord webhook) and, on the main thread, the
+     * achievement hooks - "first_collection" and any COLLECTION_COMPLETE achievement for this set.
+     */
+    private void onCollectionCompleted(UUID playerId, LoreCollection collection) {
+        logger.info("Player " + playerId + " completed collection " + collection.getId());
+        fireCollectionEvent(collection, playerId, CollectionEventType.COMPLETED, 0.99, 1.0);
+        try {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player player = Bukkit.getPlayer(playerId);
+                AchievementManager achievements = plugin.getAchievementManager();
+                if (player != null && player.isOnline() && achievements != null) {
+                    achievements.onCollectionComplete(player, collection.getId());
+                }
+            });
+        } catch (Exception e) {
+            // Plugin disabling: the completion is stamped; the achievement catches up never, so log it.
+            logger.warning("Completion achievements not run for " + playerId + ": " + e.getMessage());
+        }
+    }
+
+    /** The handler for a reward type, or null (#2870: used to validate rewards added by command). */
+    public org.fourz.RVNKLore.lore.item.collection.reward.CollectionRewardHandler getRewardHandler(CollectionReward.RewardType type) {
+        return rewardHandlers.getHandler(type);
+    }
+
+    /** Lock or open a collection, in the database and the cache (#2870). Async. */
+    public CompletableFuture<Boolean> setLocked(String collectionId, boolean locked) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                boolean ok = progressStore.setLocked(collectionId, locked);
+                LoreCollection cached = collections.get(collectionId);
+                if (ok && cached != null) cached.setLocked(locked);
+                return ok;
+            } catch (SQLException e) {
+                logger.warning("Could not set lock on " + collectionId + ": " + e.getMessage());
+                return false;
+            }
+        }, progressWorker);
+    }
+
+    /** Progress, completion and claims (#2870). */
+    public CollectionProgressTracker getProgressTracker() {
+        return progressTracker;
+    }
+
+    /**
+     * Register the achievements that collection rewards define (custom ACHIEVEMENT and TITLE
+     * rewards), so their badges show after a restart. Achievements live in memory only. Async.
+     */
+    public void registerRewardAchievements(AchievementManager achievements) {
+        if (achievements == null) return;
+        progressWorker.execute(() -> {
+            CollectionRewardRepository repo = getRewardRepository();
+            if (repo == null) return;
+            int n = 0;
+            for (LoreCollection c : new ArrayList<>(collections.values())) {
+                try {
+                    for (CollectionReward r : repo.findByCollection(c.getId()).join()) {
+                        Achievement def = CollectionAchievements.definition(r);
+                        if (def != null && achievements.getAchievement(def.getId()).isEmpty()) {
+                            achievements.registerAchievement(def);
+                            n++;
+                        }
+                    }
+                } catch (Exception e) {
+                    logger.debug("Reward achievements for " + c.getId() + " not loaded: " + e.getMessage());
+                }
+            }
+            if (n > 0) logger.info("Registered " + n + " achievement(s) defined by collection rewards");
+        });
+    }
+
+    /**
+     * Grant collection rewards to a player (sync internal method). Delegates to the progress
+     * tracker's claim, which pays each reward once (#2870). Blocks on SQL: call off the main
+     * thread where possible; the async {@link #grantCollectionReward} does.
      *
-     * @param playerId The player's UUID
-     * @param collectionId The collection identifier
-     * @return True if rewards were successfully granted
+     * @return true when at least one reward was paid
      */
     public boolean grantCollectionRewardSync(UUID playerId, String collectionId) {
-        if (getPlayerProgressSync(playerId, collectionId) < 1.0) {
-            logger.warning("Cannot grant rewards - collection not completed by player " + playerId);
-            return false;
-        }
-
         LoreCollection collection = getCollectionSync(collectionId);
-        if (collection == null) {
-            logger.warning("Cannot grant rewards for unknown collection: " + collectionId);
+        Player player = plugin.getServer().getPlayer(playerId);
+        if (collection == null || player == null) {
+            logger.warning("Cannot grant rewards - unknown collection or player offline: " + collectionId + " / " + playerId);
             return false;
         }
-
-        // Get the player (must be online to receive rewards)
-        org.bukkit.entity.Player player = plugin.getServer().getPlayer(playerId);
-        if (player == null) {
-            logger.warning("Cannot grant rewards - player is not online: " + playerId);
-            return false;
-        }
-
-        CollectionRewardRepository rewardRepo = getRewardRepository();
-        if (rewardRepo == null) {
-            logger.warning("Reward repository not available - cannot grant rewards");
-            return false;
-        }
-
-        List<CollectionReward> rewards = rewardRepo.findByCollection(collectionId).join();
-        int granted = 0;
-        int failed = 0;
-
-        for (CollectionReward reward : rewards) {
-            // Check if already claimed
-            if (rewardRepo.hasPlayerClaimed(reward.getId(), playerId).join()) {
-                logger.debug("Reward " + reward.getId() + " already claimed by player " + playerId);
-                continue;
-            }
-
-            // Validate reward data
-            if (!validateReward(reward)) {
-                logger.warning("Invalid reward data for reward " + reward.getId() + ": " + reward.getRewardData());
-                failed++;
-                continue;
-            }
-
-            // Get handler for this reward type
-            var handler = rewardHandlers.getHandler(reward.getRewardType());
-            if (handler == null) {
-                logger.warning("No handler found for reward type: " + reward.getRewardType());
-                failed++;
-                continue;
-            }
-
-            // Execute the reward
-            try {
-                if (handler.executeReward(player, reward)) {
-                    // Mark as claimed in database
-                    rewardRepo.claimReward(reward.getId(), playerId).join();
-                    granted++;
-                    logger.debug("Granted reward " + reward.getId() + " (" + reward.getRewardType() + ") to player " + player.getName());
-                } else {
-                    logger.warning("Handler failed to execute reward " + reward.getId() + " for player " + playerId);
-                    failed++;
-                }
-            } catch (Exception e) {
-                logger.error("Exception while granting reward " + reward.getId() + ": " + e.getMessage());
-                failed++;
-            }
-        }
-
-        logger.debug("Collection reward distribution complete for " + player.getName() + ": " + granted + " granted, " + failed + " failed");
-
-        // Execute inline rewards from collection table fields (reward_entry_id, reward_achievement_id)
-        if (collection.getRewardEntryId() != null) {
-            com.google.gson.JsonObject rewardData = new com.google.gson.JsonObject();
-            rewardData.addProperty("entryId", collection.getRewardEntryId());
-            CollectionReward inlineItem = new CollectionReward(0, collection.getId(),
-                    CollectionReward.RewardType.LORE_ITEM, rewardData.toString());
-            var itemHandler = rewardHandlers.getHandler(CollectionReward.RewardType.LORE_ITEM);
-            if (itemHandler != null && itemHandler.executeReward(player, inlineItem)) {
-                granted++;
-                logger.debug("Granted inline lore item reward for collection " + collection.getId() + " to " + player.getName());
-            }
-        }
-        if (collection.getRewardAchievementId() != null) {
-            com.google.gson.JsonObject rewardData = new com.google.gson.JsonObject();
-            rewardData.addProperty("achievementId", collection.getRewardAchievementId());
-            CollectionReward inlineAchievement = new CollectionReward(0, collection.getId(),
-                    CollectionReward.RewardType.ACHIEVEMENT, rewardData.toString());
-            var achieveHandler = rewardHandlers.getHandler(CollectionReward.RewardType.ACHIEVEMENT);
-            if (achieveHandler != null) {
-                achieveHandler.executeReward(player, inlineAchievement);
-                granted++;
-                logger.debug("Processed inline achievement reward for collection " + collection.getId() + " to " + player.getName());
-            }
-        }
-
-        // Fire event if any rewards were granted
-        if (granted > 0) {
+        CollectionProgressTracker.ClaimResult result = progressTracker.claimNow(player, collection, Set.of());
+        if (result.paid() > 0) {
             fireRewardGranted(collection, playerId);
         }
-
-        return granted > 0;
+        return result.paid() > 0;
     }
-    
+
     /**
      * Grant collection rewards to a player (async interface method).
      * Implements ICollectionService.grantCollectionReward().
      */
     @Override
     public CompletableFuture<Boolean> grantCollectionReward(UUID playerId, String collectionId) {
-        return CompletableFuture.supplyAsync(() -> grantCollectionRewardSync(playerId, collectionId));
+        return CompletableFuture.supplyAsync(() -> grantCollectionRewardSync(playerId, collectionId), progressWorker);
     }
 
     /**
@@ -752,6 +779,17 @@ public class CollectionManager implements ICollectionService {
      */
     private void fireCollectionEvent(LoreCollection collection, UUID playerUuid, CollectionEventType eventType,
                                      double previousProgress, double currentProgress) {
+        // CollectionChangeEvent is an async event, and Bukkit refuses an async event fired from the
+        // main thread. The old claim path did exactly that, so "collection complete" was never
+        // delivered (#2870). Fire it from the worker when called on the main thread.
+        if (Bukkit.isPrimaryThread()) {
+            try {
+                progressWorker.execute(() -> fireCollectionEvent(collection, playerUuid, eventType, previousProgress, currentProgress));
+            } catch (Exception e) {
+                logger.warning("Collection event not fired (worker stopped): " + e.getMessage());
+            }
+            return;
+        }
         try {
             CollectionChangeEvent event = new CollectionChangeEvent(collection, playerUuid, eventType,
                     previousProgress, currentProgress);
@@ -1227,6 +1265,8 @@ public class CollectionManager implements ICollectionService {
                             " WHERE collection_id = ?";
         String delProgress = "DELETE FROM " + dbConn.table(DatabaseConnection.TABLE_PLAYER_COLLECTION_PROGRESS) +
                              " WHERE collection_id = ?";
+        String delState = "DELETE FROM " + dbConn.table(DatabaseConnection.TABLE_PLAYER_COLLECTION_STATE) +
+                          " WHERE collection_id = ?";
         String delPlayerItems = "DELETE FROM " + dbConn.table(DatabaseConnection.TABLE_PLAYER_COLLECTION_ITEMS) +
                                 " WHERE collection_id = ?";
         String delItems = "DELETE FROM " + dbConn.table(DatabaseConnection.TABLE_COLLECTION_ITEM) +
@@ -1242,6 +1282,7 @@ public class CollectionManager implements ICollectionService {
                 execUpdate(conn, delClaims, collectionId);          // string id (via subquery)
                 execUpdate(conn, delRewards, collectionId);         // string id
                 execUpdate(conn, delProgress, collectionId);        // string id
+                execUpdate(conn, delState, collectionId);           // string id (#2870)
                 execUpdate(conn, delPlayerItems, collectionDbId);   // numeric id
                 execUpdate(conn, delItems, collectionDbId);         // numeric id
 
@@ -1358,24 +1399,17 @@ public class CollectionManager implements ICollectionService {
         }
     }
 
+    /**
+     * Record one collected entry. Blocking; prefer {@code getProgressTracker().recordInto(...)},
+     * which also updates progress and completion (#2870). Kept for callers of the old API.
+     */
+    @Deprecated
     public boolean recordEntryCollectedSync(UUID playerUuid, String collectionId, UUID entryId) {
         if (playerUuid == null || collectionId == null || entryId == null) return false;
         if (!plugin.getDatabaseManager().isConnected()) return false;
-
-        int collectionDbId = getCollectionDatabaseId(collectionId);
-        if (collectionDbId <= 0) return false;
-
-        DatabaseConnection dbConn = plugin.getDatabaseManager().getDatabaseConnection();
-        String sql = "INSERT INTO " + dbConn.table(DatabaseConnection.TABLE_PLAYER_COLLECTION_ITEMS) +
-                     " (player_uuid, collection_id, item_id, entry_uuid) VALUES (?, ?, 0, ?)";
-        try (Connection conn = dbConn.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, playerUuid.toString());
-            stmt.setInt(2, collectionDbId);
-            stmt.setString(3, entryId.toString());
-            stmt.executeUpdate();
-            logger.debug("Recorded entry collected: player=" + playerUuid + " collection=" + collectionId + " entry=" + entryId);
-            return true;
+        try {
+            int collectionDbId = progressStore.collectionDbId(collectionId);
+            return collectionDbId > 0 && progressStore.recordEntry(playerUuid, collectionDbId, entryId);
         } catch (SQLException e) {
             logger.error("Failed to record entry collected: " + e.getMessage());
             return false;

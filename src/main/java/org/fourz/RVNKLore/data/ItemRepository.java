@@ -1455,7 +1455,8 @@ public class ItemRepository implements IItemRepository {
             }
 
             // Generate dialect-specific REPLACE SQL
-            String[] columns = {"collection_id", "name", "description", "theme_id", "is_active", "created_at", "reward_entry_id", "reward_achievement_id"};
+            // is_locked is listed so REPLACE (delete + insert) keeps it instead of resetting it (#2870).
+            String[] columns = {"collection_id", "name", "description", "theme_id", "is_active", "created_at", "reward_entry_id", "reward_achievement_id", "is_locked"};
             String sql = dbConnection.getDialect().getReplaceSQL(t("collection"), columns);
 
             try {
@@ -1468,6 +1469,7 @@ public class ItemRepository implements IItemRepository {
                     stmt.setLong(6, collection.getCreatedAt());
                     stmt.setString(7, collection.getRewardEntryId());
                     stmt.setString(8, collection.getRewardAchievementId());
+                    stmt.setBoolean(9, collection.isLocked());
                 }) > 0;
             } catch (LoreException e) {
                 logger.error("Failed to save collection: " + collection.getId(), e);
@@ -1484,7 +1486,8 @@ public class ItemRepository implements IItemRepository {
     @Override
     public CompletableFuture<List<LoreCollection>> loadAllCollections() {
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT collection_id, name, description, theme_id, is_active, created_at, reward_entry_id, reward_achievement_id FROM " + t("collection");
+            // SELECT * so a database that has not yet gained is_locked (#2870) still loads.
+            String sql = "SELECT * FROM " + t("collection");
 
             try {
                 return dbHelper.executeQuery(sql, null, rs -> {
@@ -1503,6 +1506,7 @@ public class ItemRepository implements IItemRepository {
                         collection.setCreatedAt(rs.getLong("created_at"));
                         collection.setRewardEntryId(rs.getString("reward_entry_id"));
                         collection.setRewardAchievementId(rs.getString("reward_achievement_id"));
+                        collection.setLocked(hasColumn(rs, "is_locked") && rs.getBoolean("is_locked"));
                         collections.add(collection);
                     }
                     return collections;
@@ -1542,6 +1546,14 @@ public class ItemRepository implements IItemRepository {
                 return new java.util.HashMap<>();
             }
         });
+    }
+
+    private static boolean hasColumn(ResultSet rs, String column) throws SQLException {
+        java.sql.ResultSetMetaData md = rs.getMetaData();
+        for (int i = 1; i <= md.getColumnCount(); i++) {
+            if (column.equalsIgnoreCase(md.getColumnLabel(i))) return true;
+        }
+        return false;
     }
 
     // ==================== Player Progress Operations ====================

@@ -55,6 +55,7 @@ public final class LoreTableScope {
         shared.add(DatabaseConnection.TABLE_PLAYER_COLLECTION_ITEMS);
         shared.add(DatabaseConnection.TABLE_PLAYER_ACHIEVEMENT);
         shared.add(DatabaseConnection.TABLE_PLAYER_REWARD_CLAIM);
+        shared.add(DatabaseConnection.TABLE_PLAYER_COLLECTION_STATE);
         SHARED = Collections.unmodifiableSet(shared);
     }
 

@@ -41,4 +41,13 @@ public interface CollectionRewardHandler {
      * @return true if data is valid, false otherwise
      */
     boolean validateRewardData(String rewardData);
+
+    /**
+     * Whether {@link #executeReward} must run on the server main thread (items, commands,
+     * permissions do). A handler that only writes to the database returns false and runs on the
+     * collection worker thread instead, keeping its I/O off the main thread (#2870).
+     */
+    default boolean runsOnMainThread() {
+        return true;
+    }
 }

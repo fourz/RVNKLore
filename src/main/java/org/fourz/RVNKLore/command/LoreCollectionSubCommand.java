@@ -10,6 +10,10 @@ import org.fourz.RVNKLore.RVNKLore;
 import org.fourz.RVNKLore.lore.LoreEntry;
 import org.fourz.RVNKLore.lore.item.collection.CollectionManager;
 import org.fourz.RVNKLore.lore.item.collection.LoreCollection;
+import org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressFormatter;
+import org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressListener;
+import org.bukkit.NamespacedKey;
+import java.util.Set;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,6 +41,10 @@ public class LoreCollectionSubCommand implements SubCommand {
         subCommands.put("additem", new LoreCollectionAddItemSubCommand(plugin));
         subCommands.put("removeitem", new LoreCollectionRemoveItemSubCommand(plugin));
         subCommands.put("delete", new LoreCollectionDeleteSubCommand(plugin));
+        // #2870
+        subCommands.put("progress", new LoreCollectionProgressSubCommand(plugin));
+        subCommands.put("reward", new LoreCollectionRewardSubCommand(plugin));
+        subCommands.put("lock", new LoreCollectionLockSubCommand(plugin));
     }
 
     @Override
@@ -66,7 +74,7 @@ public class LoreCollectionSubCommand implements SubCommand {
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.RED + "▶ Usage: /lore collection <view|claim|list|add|additem|removeitem|delete> [collection_id]");
+            sender.sendMessage(ChatColor.RED + "▶ Usage: /lore collection <view|claim|progress|list|add|additem|removeitem|delete|reward|lock> [collection_id]");
             return true;
         }
 
@@ -90,23 +98,21 @@ public class LoreCollectionSubCommand implements SubCommand {
                     sender.sendMessage(ChatColor.GRAY + "   Use /lore collection list to see available IDs");
                     return true;
                 }
-                sender.sendMessage(ChatColor.GREEN + "Collection: " + ChatColor.YELLOW + itemCollection.getName());
-                sender.sendMessage(ChatColor.GRAY + "ID: " + ChatColor.WHITE + itemCollection.getId());
-                List<UUID> requiredEntries = itemCollection.getRequiredEntryIds();
-                if (!requiredEntries.isEmpty()) {
-                    sender.sendMessage(ChatColor.GRAY + "Required entries (" + requiredEntries.size() + "):");
-                    for (UUID entryId : requiredEntries) {
-                        LoreEntry entry = plugin.getLoreManager().getLoreEntrySync(entryId);
-                        String entryName = entry != null ? entry.getName() : entryId.toString().substring(0, 8) + "...";
-                        sender.sendMessage(ChatColor.GRAY + "  • " + ChatColor.WHITE + entryName);
-                    }
-                    if (sender instanceof Player) {
-                        int collected = cmgr.getCollectedEntryCountSync(((Player) sender).getUniqueId(), collectionId);
-                        sender.sendMessage(ChatColor.GRAY + "Your progress: " + ChatColor.WHITE + collected + "/" + requiredEntries.size());
-                    }
-                } else {
-                    sender.sendMessage(ChatColor.GRAY + "Items: " + ChatColor.WHITE + itemCollection.getItemCount());
+                if (!(sender instanceof Player) || itemCollection.getRequiredEntryIds().isEmpty()) {
+                    CollectionProgressFormatter.view(itemCollection, null, false, this::entryName).forEach(sender::sendMessage);
+                    return true;
                 }
+                // #2870: a player sees which pieces they have; their held items are recorded first.
+                Player viewer = (Player) sender;
+                cmgr.getProgressTracker().viewOne(viewer.getUniqueId(), itemCollection, heldEntries(viewer))
+                        .whenComplete((state, err) -> onMain(() -> {
+                            if (err != null || state == null) {
+                                sender.sendMessage(ChatColor.RED + "✖ Could not read your progress.");
+                                return;
+                            }
+                            CollectionProgressFormatter.view(itemCollection, state.collected(), state.locked(), this::entryName)
+                                    .forEach(sender::sendMessage);
+                        }));
                 break;
 
             case "claim":
@@ -136,48 +142,34 @@ public class LoreCollectionSubCommand implements SubCommand {
                     return true;
                 }
 
-                // Double-claim guard
-                if (cmgr.getPlayerProgressSync(claimTarget.getUniqueId(), collectionId) >= 1.0) {
-                    sender.sendMessage(ChatColor.YELLOW + "⚠ " + claimTarget.getName() + " has already claimed this collection.");
-                    return true;
-                }
-
-                // PDC inventory scan for required entries
-                java.util.List<UUID> claimRequired = claimColl.getRequiredEntryIds();
-                if (!claimRequired.isEmpty()) {
-                    java.util.Set<UUID> inventoryEntries = cmgr.scanInventoryForEntryIds(claimTarget);
-                    java.util.List<UUID> missing = new ArrayList<>();
-                    for (UUID reqId : claimRequired) {
-                        if (!inventoryEntries.contains(reqId)) {
-                            missing.add(reqId);
-                        }
-                    }
-                    if (!missing.isEmpty()) {
-                        sender.sendMessage(ChatColor.YELLOW + "⚠ Missing " + missing.size() + " item(s) from your inventory:");
-                        for (UUID missingId : missing) {
-                            LoreEntry missingEntry = plugin.getLoreManager().getLoreEntrySync(missingId);
-                            String entryName = missingEntry != null ? missingEntry.getName() : missingId.toString().substring(0, 8) + "...";
-                            sender.sendMessage(ChatColor.GRAY + "  • " + ChatColor.WHITE + entryName);
-                        }
-                        return true;
-                    }
-                    // All items present — mark complete
-                    cmgr.updatePlayerProgressSync(claimTarget.getUniqueId(), collectionId, 1.0);
-                }
-
-                boolean rewarded = cmgr.grantCollectionRewardSync(claimTarget.getUniqueId(), collectionId);
-                if (rewarded) {
-                    sender.sendMessage(ChatColor.GREEN + "✓ Claimed rewards for collection: " + ChatColor.YELLOW + claimColl.getName());
-                } else {
-                    // Fallback: HEAD cosmetic rewards via CosmeticsManager
+                if (claimColl.getRequiredEntryIds().isEmpty()) {
+                    // Item (material) collections and head collections have no lore entries to
+                    // track: keep the HEAD cosmetic reward path for them.
                     HeadCollection headColl = cosmeticItem.getCollection(collectionId);
                     if (headColl != null && headColl.getRewards().hasRewards()) {
                         cosmeticItem.awardCollectionRewards(claimTarget, headColl, headColl.getRewards());
                         sender.sendMessage(ChatColor.GREEN + "✓ Claimed rewards for collection: " + ChatColor.YELLOW + claimColl.getName());
                     } else {
-                        sender.sendMessage(ChatColor.YELLOW + "⚠ No rewards defined for this collection.");
+                        sender.sendMessage(ChatColor.YELLOW + "⚠ " + claimColl.getName() + " has no lore entries to collect.");
                     }
+                    return true;
                 }
+
+                // #2870: progress is recorded as lore items are obtained; a claim records what the
+                // player holds now, then pays each unpaid reward once. All SQL runs off the main thread.
+                final Player claimer = claimTarget;
+                cmgr.getProgressTracker().claim(claimer, claimColl, heldEntries(claimer))
+                        .whenComplete((result, err) -> onMain(() -> {
+                            if (err != null || result == null) {
+                                sender.sendMessage(ChatColor.RED + "✖ The claim failed; nothing was paid.");
+                                return;
+                            }
+                            if (result.paid() > 0) {
+                                cmgr.fireRewardGranted(claimColl, claimer.getUniqueId());
+                            }
+                            CollectionProgressFormatter.claim(claimColl, claimer.getName(), result, this::entryName)
+                                    .forEach(sender::sendMessage);
+                        }));
                 break;
 
             // NOTE: there is no "list" case here. "list" is a registered subcommand (see the
@@ -189,7 +181,7 @@ public class LoreCollectionSubCommand implements SubCommand {
 
             default:
                 sender.sendMessage(ChatColor.RED + "✖ Unknown subcommand: " + sub);
-                sender.sendMessage(ChatColor.GRAY + "   Use /lore collection <view|claim|list|add|additem|removeitem|delete>");
+                sender.sendMessage(ChatColor.GRAY + "   Use /lore collection <view|claim|progress|list|add|additem|removeitem|delete|reward|lock>");
                 break;
         }
         return true;
@@ -203,7 +195,6 @@ public class LoreCollectionSubCommand implements SubCommand {
             // Add original commands
             completions.add("view");
             completions.add("claim");
-            completions.add("list");
             // Add registered subcommands
             for (String cmd : subCommands.keySet()) {
                 if (subCommands.get(cmd).hasPermission(sender)) {
@@ -227,13 +218,27 @@ public class LoreCollectionSubCommand implements SubCommand {
         return completions;
     }
 
+    private Set<UUID> heldEntries(Player player) {
+        return CollectionProgressListener.entryIds(player.getInventory().getContents(),
+                new NamespacedKey(plugin, "lore_entry_id"));
+    }
+
+    private String entryName(UUID entryId) {
+        LoreEntry entry = plugin.getLoreManager().getLoreEntrySync(entryId);
+        return entry != null ? entry.getName() : entryId.toString().substring(0, 8) + "...";
+    }
+
+    private void onMain(Runnable task) {
+        Bukkit.getScheduler().runTask(plugin, task);
+    }
+
     @Override
     public String getDescription() {
         return "Manage and view lore collections";
     }
 
     public String getUsage() {
-        return "/lore collection <view|claim|list|add|additem|removeitem|delete> [args...]";
+        return "/lore collection <view|claim|progress|list|add|additem|removeitem|delete|reward|lock> [args...]";
     }
 
     /** Worked examples served by {@code /lore help collection} (#1981). */
@@ -245,6 +250,12 @@ public class LoreCollectionSubCommand implements SubCommand {
                 "/lore collection view relics_of_alphac",
                 "/lore collection claim relics_of_alphac",
                 "/lore collection claim Shad0melt relics_of_alphac",
+                "/lore collection progress",
+                "/lore collection progress Shad0melt",
+                "/lore collection reward add relics_of_alphac money 250",
+                "/lore collection reward add relics_of_alphac title Relic Keeper",
+                "/lore collection reward list relics_of_alphac",
+                "/lore collection lock relics_part_two on",
                 "/lore collection add relics_of_alphac seasonal Relics of Alpha Centauri",
                 "/lore collection additem relics_of_alphac Excalibur 1",
                 "/lore collection removeitem relics_of_alphac Excalibur 1",

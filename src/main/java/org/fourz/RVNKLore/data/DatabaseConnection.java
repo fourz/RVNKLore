@@ -40,6 +40,8 @@ public abstract class DatabaseConnection {
     public static final String TABLE_LORE_DISCOVERY = "lore_discovery";
     public static final String TABLE_PLAYER_ACHIEVEMENT = "player_achievement";
     public static final String TABLE_PLAYER_REWARD_CLAIM = "player_reward_claim";
+    /** Per-player collection flags: inline reward claims, unlocks (#2870). */
+    public static final String TABLE_PLAYER_COLLECTION_STATE = "player_collection_state";
     public static final String TABLE_LORE_MAP = "lore_map";
     public static final String TABLE_QUEST_ITEM_PRESETS = "quest_item_presets";
     public static final String TABLE_LORE_ITEM_RNG_POOL = "lore_item_rng_pool";
@@ -437,6 +439,35 @@ public abstract class DatabaseConnection {
         createIndexSafely(stmt, "CREATE INDEX idx_" + tablePrefix + "player_collection_items_player ON " + playerCollectionItems + "(player_uuid)");
         createIndexSafely(stmt, "CREATE INDEX idx_" + tablePrefix + "player_collection_items_collection ON " + playerCollectionItems + "(collection_id)");
 
+        // #2870: locked collections, opened per player by a COLLECTION_UNLOCK reward. Here and not
+        // in runMigrations so the ensureCollectionTables() path gets it too; idempotent.
+        addColumnIfMissing(stmt, collection, "is_locked", boolType + " NOT NULL DEFAULT 0");
+        // #2870: completed_at / last_updated hold epoch millis, which overflow a 32-bit INTEGER on
+        // MySQL (out of range in strict mode, clamped otherwise). MySQL-only; SQLite is 64-bit.
+        modifyColumnType(stmt, playerProgress, "completed_at", "BIGINT NULL");
+        modifyColumnType(stmt, playerProgress, "last_updated", "BIGINT NOT NULL DEFAULT 0");
+
+        // #2870: per-player collection flags (inline reward claims, unlocks). On first creation,
+        // mark collections completed under the old claim command as already claimed, since that
+        // command paid the inline rewards without recording it.
+        String playerCollectionState = table(TABLE_PLAYER_COLLECTION_STATE);
+        boolean stateExisted = tableExists(stmt, playerCollectionState);
+        createTableSafely(stmt,
+            org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressStore.stateTableDdl(
+                playerCollectionState, autoIncPK, tablePrefix),
+            "player_collection_state");
+        if (!stateExisted && tableExists(stmt, playerCollectionState)) {
+            try {
+                int n = stmt.executeUpdate(org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressStore
+                        .legacyBackfillSql(playerCollectionState, playerProgress));
+                if (n > 0) {
+                    logger.info("Migration #2870: marked " + n + " earlier collection completion(s) as claimed");
+                }
+            } catch (SQLException e) {
+                logger.warning("Migration #2870: legacy claim backfill failed: " + e.getMessage());
+            }
+        }
+
         // Must run before anything that depends on foreign keys or transactions (#1840).
         convertLegacyTablesToInnoDB(stmt);
 
@@ -658,7 +689,7 @@ public abstract class DatabaseConnection {
             TABLE_LORE_ENTRY, TABLE_LORE_SUBMISSION, TABLE_LORE_ITEM, TABLE_LORE_METADATA,
             TABLE_COLLECTION, TABLE_COLLECTION_ITEM, TABLE_COLLECTION_REWARD,
             TABLE_PLAYER_COLLECTION_PROGRESS, TABLE_PLAYER_COLLECTION_ITEMS,
-            TABLE_PLAYER_ACHIEVEMENT, TABLE_PLAYER_REWARD_CLAIM,
+            TABLE_PLAYER_ACHIEVEMENT, TABLE_PLAYER_REWARD_CLAIM, TABLE_PLAYER_COLLECTION_STATE,
             TABLE_LORE_LOCATION, TABLE_LORE_DISCOVERY, TABLE_LORE_MAP,
             TABLE_QUEST_ITEM_PRESETS, TABLE_LORE_ITEM_RNG_POOL
         };
@@ -681,6 +712,20 @@ public abstract class DatabaseConnection {
         } catch (SQLException e) {
             logger.debug("Could not read engine for " + tableName + ": " + e.getMessage());
             return null;
+        }
+    }
+
+    /** @return true when the table exists in the current database/catalog. */
+    private boolean tableExists(Statement stmt, String tableName) {
+        try {
+            java.sql.Connection c = stmt.getConnection();
+            java.sql.DatabaseMetaData md = c.getMetaData();
+            try (java.sql.ResultSet rs = md.getTables(c.getCatalog(), null, tableName, new String[] {"TABLE"})) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            logger.debug("Could not check table " + tableName + ": " + e.getMessage());
+            return false;
         }
     }
 
@@ -765,6 +810,7 @@ public abstract class DatabaseConnection {
         String[] tables = {
             // leaf → root order (FK children before parents)
             table(TABLE_PLAYER_REWARD_CLAIM),
+            table(TABLE_PLAYER_COLLECTION_STATE),
             table(TABLE_PLAYER_ACHIEVEMENT),
             table(TABLE_PLAYER_COLLECTION_ITEMS),
             table(TABLE_PLAYER_COLLECTION_PROGRESS),
@@ -805,6 +851,7 @@ public abstract class DatabaseConnection {
         logger.warning("=== DEV: purgeAllData - truncating all lore table rows ===");
         String[] tables = {
             table(TABLE_PLAYER_REWARD_CLAIM),
+            table(TABLE_PLAYER_COLLECTION_STATE),
             table(TABLE_PLAYER_ACHIEVEMENT),
             table(TABLE_PLAYER_COLLECTION_ITEMS),
             table(TABLE_PLAYER_COLLECTION_PROGRESS),

@@ -38,12 +38,17 @@ public class CollectionReward {
         ITEM,           // Give items to player inventory
         PERMISSION,     // Grant a permission node (LuckPerms)
         COMMAND,        // Execute console command with {player} and {uuid} placeholders
-        CURRENCY,       // Add economy currency (Vault Economy)
+        CURRENCY,       // Money (Vault economy, wizbucks); data: {"amount":100}. Alias: MONEY
         LORE_ITEM,      // Materialize lore entry as in-game item; data: {"entryId":"<uuid>"}
-        ACHIEVEMENT;    // Grant a named achievement; data: {"achievementId":"<id>"}
+        ACHIEVEMENT,    // Grant an achievement; data: {"achievementId":"<id>"} plus, for a custom one,
+                        //   "name", optional "description" and "points" (#2870)
+        TITLE,          // A title, kept as a badge (achievement); data: {"title":"The Archivist"},
+                        //   optional "permission" node to grant with it (#2870)
+        COLLECTION_UNLOCK; // Unlock a locked collection for the player; data: {"collectionId":"<id>"} (#2870)
 
         public static RewardType fromString(String value) {
             try {
+                if ("MONEY".equalsIgnoreCase(value)) return CURRENCY;
                 return valueOf(value.toUpperCase());
             } catch (IllegalArgumentException e) {
                 return ITEM;

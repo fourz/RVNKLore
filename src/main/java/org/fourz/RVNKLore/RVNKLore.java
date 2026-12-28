@@ -55,6 +55,7 @@ public class RVNKLore extends JavaPlugin {
     // REST API — ILoreApiService registered with RVNKCore ServiceRegistry (replaces LoreApiInitializer)
     private DiscoveryManager discoveryManager;
     private AchievementManager achievementManager;
+    private org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressListener collectionProgressListener;
     private LoreBookManager loreBookManager;
     private LoreMapManager loreMapManager;
     private int healthCheckTaskId = -1;
@@ -213,6 +214,19 @@ public class RVNKLore extends JavaPlugin {
         // Collection completion in-game notification (preference-gated via collection_completion type)
         getServer().getPluginManager().registerEvents(
                 new org.fourz.RVNKLore.lore.item.collection.CollectionNotificationListener(this), this);
+
+        // Collection progress (#2870): lore items given, picked up, or found in the inventory count
+        // toward the collections that require them. Custom/title achievements from rewards are
+        // registered so their badges survive a restart.
+        org.fourz.RVNKLore.lore.item.collection.CollectionManager collections =
+                itemManager != null ? itemManager.getCollectionManager() : null;
+        if (collections != null) {
+            collectionProgressListener = new org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressListener(
+                    this, collections.getProgressTracker());
+            getServer().getPluginManager().registerEvents(collectionProgressListener, this);
+            org.fourz.RVNKLore.util.InventoryGive.setObserver(collectionProgressListener::onGiven);
+            collections.registerRewardAchievements(achievementManager);
+        }
 
         // Remove direct CosmeticManager initialization (now handled by ItemManager)
         // cosmeticManager = new CosmeticManager(this);
@@ -760,6 +774,9 @@ public class RVNKLore extends JavaPlugin {
         // Unregister from RVNKCore first
         unregisterFromRVNKCore();
 
+        org.fourz.RVNKLore.util.InventoryGive.setObserver(null);
+        collectionProgressListener = null;
+
         // Clear LogManager instances to prevent memory leaks
         LogManager.clearLoggers(this);
 
@@ -899,6 +916,11 @@ public class RVNKLore extends JavaPlugin {
      * @return The achievement manager, or {@code null} if the feature is disabled
      * @throws IllegalStateException if achievements are enabled but the manager was not initialized
      */
+    /** Collection progress listener (#2870); null until enable finished. */
+    public org.fourz.RVNKLore.lore.item.collection.progress.CollectionProgressListener getCollectionProgressListener() {
+        return collectionProgressListener;
+    }
+
     public AchievementManager getAchievementManager() {
         if (achievementManager == null && configManager != null && configManager.isAchievementsEnabled()) {
             throw new IllegalStateException("Manager not initialized: AchievementManager");
