@@ -244,6 +244,25 @@ settlements:
 wings:
   enabled: false
 
+# Ravenkraft Wrapped (#2871): an end-of-year stats book per player. Production only (Derek).
+# Existing servers keep their config.yml: these are also the code defaults, so add only what changes.
+# Times are local date-times in `zone`; quote them. A new cutoff is a new season (new snapshot).
+wrapped:
+  enabled: false
+  zone: "America/Chicago"
+  # The new world opened: lore finds, badges, stamps and trades count from here.
+  since: "2026-12-20T00:00"
+  # The snapshot runs once at this time (online players read live). A restart after it does not run it again.
+  cutoff: "2026-12-31T23:59"
+  # The book is given at each player's first join from here on (once per player).
+  give-from: "2027-01-01T00:00"
+  # /lore wrapped gives a copy until here.
+  copies-until: "2027-01-31T23:59"
+  # Players with less play time than this get no book.
+  min-play-hours: 1
+  # Optional: the stats folder, relative to the server folder. Empty = <main level>/players/stats.
+  stats-dir: ""
+
 voting:
   # Award a random approved HEAD lore entry to players when they vote (RvnkVoteEvent, #2601)
   headsEnabled: true

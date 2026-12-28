@@ -80,6 +80,8 @@ public class RVNKLore extends JavaPlugin {
     // GriefPrevention integration
     private GriefPreventionIntegration gpIntegration = null;
     private org.fourz.RVNKLore.settlement.SettlementModule settlementModule = null;
+    // Ravenkraft Wrapped (#2871)
+    private org.fourz.RVNKLore.wrapped.WrappedModule wrappedModule = null;
 
     // RVNKWorlds integration
     private WorldLifecycleListener worldLifecycleListener = null;
@@ -238,6 +240,9 @@ public class RVNKLore extends JavaPlugin {
         // Register GriefPrevention integration if available
         registerGriefPrevention();
         registerSettlements();
+
+        // Ravenkraft Wrapped: end-of-year stats book (#2871); off unless wrapped.enabled
+        registerWrapped();
 
         // Register RVNKWorlds integration if available
         registerRVNKWorlds();
@@ -575,6 +580,24 @@ public class RVNKLore extends JavaPlugin {
         }
     }
 
+    /**
+     * Ravenkraft Wrapped (#2871). Always registered (status and preview work with
+     * {@code wrapped.enabled: false}); the snapshot and the book run only when enabled.
+     */
+    private void registerWrapped() {
+        try {
+            wrappedModule = org.fourz.RVNKLore.wrapped.WrappedModule.start(this);
+        } catch (Throwable t) {
+            logger.warning("Wrapped failed to start: " + t.getClass().getSimpleName() + ": " + t.getMessage());
+            wrappedModule = null;
+        }
+    }
+
+    /** The Wrapped module, or null when it failed to start. */
+    public org.fourz.RVNKLore.wrapped.WrappedModule getWrappedModule() {
+        return wrappedModule;
+    }
+
     /** The settlement module, or null when settlements are off on this server. */
     public org.fourz.RVNKLore.settlement.SettlementModule getSettlementModule() {
         return settlementModule;
@@ -715,6 +738,15 @@ public class RVNKLore extends JavaPlugin {
         unregisterDynmap();
 
         voteRewardListener = null;
+
+        if (wrappedModule != null) {
+            try {
+                wrappedModule.stop();
+            } catch (Throwable ignored) {
+                // shutting down
+            }
+            wrappedModule = null;
+        }
 
         // Cleanup GriefPrevention integration
         unregisterGriefPrevention();
