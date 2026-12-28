@@ -54,5 +54,9 @@ public final class WrappedStats {
         public long mined;
         public long placed;
         public long totalCm;
+        /** Results card (#2871): summed over qualifying players after the extras are filled. */
+        public long kills;
+        public long finds;
+        public long votes;
     }
 }

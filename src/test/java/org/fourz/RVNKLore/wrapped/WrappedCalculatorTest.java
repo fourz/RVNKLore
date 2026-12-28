@@ -168,11 +168,17 @@ class WrappedCalculatorTest {
         b.mined = 1;
         b.placed = 2;
         b.totalCm = 3;
+        a.kills = 5; b.kills = 7;
+        a.finds = 2; b.finds = 1;
+        a.votes = 19; b.votes = 4;
         WrappedStats.Totals t = WrappedCalculator.totals(List.of(a, b));
         assertEquals(2, t.players);
         assertEquals(11, t.mined);
         assertEquals(22, t.placed);
         assertEquals(303, t.totalCm);
+        assertEquals(12, t.kills);
+        assertEquals(3, t.finds);
+        assertEquals(23, t.votes);
     }
 
     @Test

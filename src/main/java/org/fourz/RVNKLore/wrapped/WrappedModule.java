@@ -229,8 +229,9 @@ public final class WrappedModule implements Listener {
             }
         }
         WrappedCalculator.assignPercentiles(qualifying);
-        WrappedStats.Totals totals = WrappedCalculator.totals(qualifying);
         new WrappedExtras(plugin, log::warning).fill(qualifying, cfg.since().toInstant().toEpochMilli());
+        // totals after the extras, so finds and votes are in the server row (results card, #2871)
+        WrappedStats.Totals totals = WrappedCalculator.totals(qualifying);
 
         String season = cfg.season();
         if (save) {
