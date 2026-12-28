@@ -51,6 +51,8 @@ public final class WrappedModule implements Listener {
     private final Gson gson = new Gson();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final Set<String> takenSeasons = ConcurrentHashMap.newKeySet();
+    /** Seasons whose give-from pass over the online players has run in this process (Derek 2026-12-27). */
+    private final Set<String> onlineGiven = ConcurrentHashMap.newKeySet();
     private volatile String lastWarnings = "";
     private BukkitTask timer;
 
@@ -125,6 +127,7 @@ public final class WrappedModule implements Listener {
     private void tick() {
         WrappedSettings cfg = settings();
         logWarnings(cfg);
+        giveOnlineIfDue(cfg);
         if (!cfg.enabled() || !cfg.snapshotDue(cfg.now())) {
             return;
         }
@@ -313,23 +316,52 @@ public final class WrappedModule implements Listener {
         if (!cfg.enabled() || !cfg.giveOpen(cfg.now())) {
             return;
         }
-        Player player = event.getPlayer();
-        UUID id = player.getUniqueId();
+        giveOnce(event.getPlayer(), cfg.season(), JOIN_DELAY_TICKS, "at join");
+    }
+
+    /**
+     * Players already online when {@code give-from} passes get their book then, not at their next join
+     * (Derek 2026-12-27). Runs once per season per process; "given once" in the table keeps a restart
+     * or a later join from giving a second book. Async (timer thread).
+     */
+    private void giveOnlineIfDue(WrappedSettings cfg) {
+        if (!cfg.enabled() || !cfg.giveOpen(cfg.now())) return;
         String season = cfg.season();
+        if (onlineGiven.contains(season)) return;
+        try {
+            if (!store.isTaken(season)) return;          // snapshot first; retry next tick
+        } catch (Exception e) {
+            log.warning("Wrapped: give-from check failed, retry in 20 s: " + e.getMessage());
+            return;
+        }
+        onlineGiven.add(season);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            int n = 0;
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                giveOnce(p, season, 0L, "at give-from");
+                n++;
+            }
+            log.info("Wrapped: give-from passed - checking " + n + " online player(s) (season " + season + ")");
+        });
+    }
+
+    /** Give the season's book once: only with a snapshot row and no earlier give; feet if full. */
+    private void giveOnce(Player player, String season, long delayTicks, String how) {
+        UUID id = player.getUniqueId();
         Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> {
             try {
                 if (!store.isTaken(season)) return;
                 if (store.load(season, id.toString()).isEmpty()) return;
                 if (!store.claimGive(season, id, System.currentTimeMillis())) return; // given before
             } catch (Exception e) {
-                log.warning("Wrapped: join give check failed: " + e.getMessage());
+                log.warning("Wrapped: give check failed: " + e.getMessage());
                 return;
             }
             stored(id).whenComplete((opt, e) -> Bukkit.getScheduler().runTask(plugin, () -> {
                 if (e == null && opt.isPresent() && player.isOnline()) {
                     InventoryGive.giveOrDrop(player, book(opt.get(), player.getName()));
                     player.sendMessage(GIVE_MESSAGE);
-                    log.info("Wrapped: book given at join (season " + season + ")");
+                    log.info("Wrapped: book given " + how + " (season " + season + ")");
                     return;
                 }
                 // not given after all: let the next join try again
@@ -341,7 +373,7 @@ public final class WrappedModule implements Listener {
                     }
                 });
             }));
-        }, JOIN_DELAY_TICKS);
+        }, delayTicks);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

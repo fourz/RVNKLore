@@ -114,3 +114,6 @@ CREATE TABLE IF NOT EXISTS rvnklore_wrapped_snapshot (
 10. As the player, `/lore wrapped` gives a copy.
 
 Set `enabled: false` (or remove the section) on Dev after the test.
+
+
+**Players online when `give-from` passes** get their book then (the timer checks every 20 s), not at their next join (Derek, 2026-12-27). The table still allows one book per player.
