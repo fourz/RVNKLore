@@ -45,7 +45,7 @@ class CollectionRewardHandlersTest {
     public static final class Response {
         private final boolean ok;
         Response(boolean ok) { this.ok = ok; }
-        public boolean transactionSuccessful() { return ok; }
+        public boolean transactionSuccess() { return ok; }   // the real Vault EconomyResponse method name
     }
 
     private LogManager log;

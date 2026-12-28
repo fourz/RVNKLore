@@ -34,6 +34,6 @@ public final class VaultEconomy {
         if (economy == null || player == null || !(amount > 0)) return false;
         Object resp = economy.getClass().getMethod("depositPlayer", OfflinePlayer.class, double.class)
                 .invoke(economy, player, amount);
-        return resp != null && (boolean) resp.getClass().getMethod("transactionSuccessful").invoke(resp);
+        return resp != null && (boolean) resp.getClass().getMethod("transactionSuccess").invoke(resp);
     }
 }
