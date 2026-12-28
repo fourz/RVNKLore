@@ -75,6 +75,8 @@ public class LoreCommand implements CommandExecutor, TabCompleter {
         registerSubCommand("registerfaction", new RetiredSubCommand("/lore registerfaction"));
         registerSubCommand("faction", new RetiredSubCommand("/lore faction"));
         registerSubCommand("here", new LoreHereSubCommand(plugin));
+        // Ravenkraft Wrapped (#2871): hidden from players until wrapped.give-from
+        registerSubCommand("wrapped", new LoreWrappedSubCommand(plugin));
 
         logger.debug("Registered " + subCommands.size() + " subcommands successfully");
     }

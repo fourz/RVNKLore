@@ -42,6 +42,10 @@ permissions:
   rvnklore.settlement.admin:
     description: Staff settlement tools (rename, dissolve, kind, founder, add, remove, radius, reconcile)
     default: op
+  # Ravenkraft Wrapped (#2871): /lore wrapped gives a copy of your book (from wrapped.give-from)
+  rvnklore.wrapped:
+    description: Get a copy of your Ravenkraft Wrapped book (/lore wrapped)
+    default: true
   # Elytra wings tiers (#2730). Off unless wings.enabled is true in config.yml.
   rvnklore.wings:
     description: Use /wings (info, upgrade, repair)
