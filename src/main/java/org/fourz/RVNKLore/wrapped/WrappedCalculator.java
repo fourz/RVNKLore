@@ -143,6 +143,9 @@ public final class WrappedCalculator {
             t.mined += w.mined;
             t.placed += w.placed;
             t.totalCm += w.totalCm;
+            t.kills += w.kills;
+            t.finds += w.finds;
+            t.votes += w.votes;
         }
         return t;
     }
