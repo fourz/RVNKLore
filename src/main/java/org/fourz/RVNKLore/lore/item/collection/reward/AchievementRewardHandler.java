@@ -3,25 +3,30 @@ package org.fourz.RVNKLore.lore.item.collection.reward;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.bukkit.entity.Player;
-import org.fourz.RVNKLore.RVNKLore;
+import org.fourz.RVNKLore.achievement.AchievementManager;
 import org.fourz.RVNKLore.data.model.CollectionReward;
 import org.fourz.rvnkcore.util.log.LogManager;
 
+import java.util.function.Supplier;
+
 /**
- * Handles ACHIEVEMENT reward type — grants a named achievement to the player on collection completion.
+ * Handles ACHIEVEMENT rewards: grants an achievement on collection claim.
  *
  * Reward data format: JSON
- * {
- *   "achievementId": "first_collection"
- * }
+ * <pre>
+ * {"achievementId": "first_collection"}                       an existing achievement
+ * {"achievementId": "relic_hunter", "name": "Relic Hunter",  a custom one, defined by the reward
+ *  "description": "...", "points": 25, "icon": "CHEST"}
+ * </pre>
+ * A custom achievement is registered the first time it is needed and again at every start (#2870).
  */
 public class AchievementRewardHandler implements CollectionRewardHandler {
 
-    private final RVNKLore plugin;
+    private final Supplier<AchievementManager> achievements;
     private final LogManager logger;
 
-    public AchievementRewardHandler(RVNKLore plugin, LogManager logger) {
-        this.plugin = plugin;
+    public AchievementRewardHandler(Supplier<AchievementManager> achievements, LogManager logger) {
+        this.achievements = achievements;
         this.logger = logger;
     }
 
@@ -29,21 +34,17 @@ public class AchievementRewardHandler implements CollectionRewardHandler {
     public boolean executeReward(Player player, CollectionReward reward) {
         try {
             JsonObject data = JsonParser.parseString(reward.getRewardData()).getAsJsonObject();
-            if (!data.has("achievementId")) {
-                logger.warning("ACHIEVEMENT reward missing 'achievementId' field");
+            String achievementId = data.get("achievementId").getAsString();
+            AchievementManager manager = achievements.get();
+            if (manager == null) {
+                logger.warning("ACHIEVEMENT reward: achievements are disabled");
                 return false;
             }
-
-            String achievementId = data.get("achievementId").getAsString();
-            boolean granted = plugin.getAchievementManager().grantAchievement(player, achievementId);
-
-            if (granted) {
-                logger.debug("Granted achievement '" + achievementId + "' to " + player.getName());
-            } else {
-                logger.debug("Achievement '" + achievementId + "' not granted to " + player.getName() + " (already has it or not found)");
+            boolean ok = CollectionAchievements.grant(manager, player, achievementId, reward);
+            if (!ok) {
+                logger.warning("ACHIEVEMENT reward: '" + achievementId + "' is not a known achievement and the reward defines none");
             }
-            return granted;
-
+            return ok;
         } catch (Exception e) {
             logger.error("ACHIEVEMENT reward: unexpected error: " + e.getMessage());
             return false;
@@ -63,8 +64,8 @@ public class AchievementRewardHandler implements CollectionRewardHandler {
                 logger.warning("ACHIEVEMENT reward missing 'achievementId'");
                 return false;
             }
-            String id = data.get("achievementId").getAsString();
-            return !id.trim().isEmpty();
+            String id = data.get("achievementId").getAsString().trim();
+            return !id.isEmpty() && id.length() <= CollectionAchievements.MAX_ID;
         } catch (Exception e) {
             logger.warning("Invalid ACHIEVEMENT reward data: " + e.getMessage());
             return false;

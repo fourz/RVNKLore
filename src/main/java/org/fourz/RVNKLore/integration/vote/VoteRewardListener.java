@@ -181,7 +181,8 @@ public class VoteRewardListener implements Listener {
             InventoryGive.giveOrDrop(player, item);
             CollectionManager cmgr = plugin.getLoreManager().getItemManager().getCollectionManager();
             try {
-                cmgr.recordEntryCollectedSync(player.getUniqueId(), "vote_rewards", UUID.fromString(chosen.getId()));
+                // Async, and updates progress + completion too (#2870); was a sync insert on the main thread.
+                cmgr.getProgressTracker().recordInto(player.getUniqueId(), "vote_rewards", UUID.fromString(chosen.getId()));
             } catch (IllegalArgumentException ignored) {
                 // Entry id is not a UUID: nothing to record.
             }

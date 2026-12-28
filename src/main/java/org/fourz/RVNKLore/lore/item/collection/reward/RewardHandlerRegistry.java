@@ -33,26 +33,45 @@ public class RewardHandlerRegistry {
         logger.debug("Registered ItemRewardHandler");
 
         // Register permission handler
-        handlers.put(CollectionReward.RewardType.PERMISSION, new PermissionHandler(logger, pluginManager));
+        PermissionHandler permissionHandler = new PermissionHandler(logger, pluginManager);
+        handlers.put(CollectionReward.RewardType.PERMISSION, permissionHandler);
         logger.debug("Registered PermissionHandler");
 
         // Register command handler
         handlers.put(CollectionReward.RewardType.COMMAND, new CommandHandler(logger));
         logger.debug("Registered CommandHandler");
 
-        // Register currency handler
-        handlers.put(CollectionReward.RewardType.CURRENCY, new CurrencyHandler(logger, pluginManager));
+        // Register currency (money) handler: Vault, looked up at payout time
+        handlers.put(CollectionReward.RewardType.CURRENCY, new CurrencyHandler(logger));
         logger.debug("Registered CurrencyHandler");
 
         // Register lore item handler
         handlers.put(CollectionReward.RewardType.LORE_ITEM, new LoreItemRewardHandler(plugin, logger));
         logger.debug("Registered LoreItemRewardHandler");
 
-        // Register achievement handler
-        handlers.put(CollectionReward.RewardType.ACHIEVEMENT, new AchievementRewardHandler(plugin, logger));
+        // Register achievement handler (existing or custom achievements, #2870)
+        handlers.put(CollectionReward.RewardType.ACHIEVEMENT, new AchievementRewardHandler(plugin::getAchievementManager, logger));
         logger.debug("Registered AchievementRewardHandler");
 
+        // Register title handler: a title is kept as a badge, plus an optional permission (#2870)
+        handlers.put(CollectionReward.RewardType.TITLE, new TitleRewardHandler(plugin::getAchievementManager,
+                (player, node) -> {
+                    com.google.gson.JsonObject d = new com.google.gson.JsonObject();
+                    d.addProperty("permission", node);
+                    return permissionHandler.executeReward(player,
+                            new CollectionReward(0, "", CollectionReward.RewardType.PERMISSION, d.toString()));
+                }, logger));
+        logger.debug("Registered TitleRewardHandler");
+
         logger.debug("Reward handler registry initialized with " + handlers.size() + " handlers");
+    }
+
+    /**
+     * Register or replace a handler. COLLECTION_UNLOCK is registered by CollectionManager, which
+     * owns the progress store it writes to (#2870).
+     */
+    public void register(CollectionRewardHandler handler) {
+        handlers.put(handler.getHandledType(), handler);
     }
 
     /**

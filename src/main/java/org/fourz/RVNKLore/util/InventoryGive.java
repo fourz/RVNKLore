@@ -7,6 +7,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 
 /**
  * Gives items to a player without losing any (#2648).
@@ -21,7 +22,17 @@ public final class InventoryGive {
     public static final String DROPPED_MESSAGE =
         ChatColor.YELLOW + "Your inventory was full. The rest was dropped at your feet.";
 
+    /**
+     * Told about every give, after the items are added (#2870: collection progress). Null until the
+     * plugin sets it; a failing observer never stops the give.
+     */
+    private static volatile BiConsumer<Player, ItemStack[]> observer;
+
     private InventoryGive() {
+    }
+
+    public static void setObserver(BiConsumer<Player, ItemStack[]> giveObserver) {
+        observer = giveObserver;
     }
 
     /**
@@ -45,6 +56,14 @@ public final class InventoryGive {
         }
         if (dropped > 0) {
             player.sendMessage(DROPPED_MESSAGE);
+        }
+        BiConsumer<Player, ItemStack[]> o = observer;
+        if (o != null) {
+            try {
+                o.accept(player, stacks);
+            } catch (RuntimeException ignored) {
+                // never let progress tracking break a give
+            }
         }
         return dropped;
     }

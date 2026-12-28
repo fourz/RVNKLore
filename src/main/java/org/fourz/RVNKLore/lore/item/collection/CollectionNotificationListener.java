@@ -42,10 +42,11 @@ public class CollectionNotificationListener implements Listener {
         if (player == null || !player.isOnline()) return;
 
         String collectionName = event.getCollection().getName();
+        String collectionId = event.getCollection().getId();
 
         PlayerPreferencesService prefs = RVNKCore.getServiceSafe(PlayerPreferencesService.class);
         if (prefs == null) {
-            sendChatNotification(player, collectionName);
+            sendChatNotification(player, collectionName, collectionId);
             return;
         }
 
@@ -54,26 +55,26 @@ public class CollectionNotificationListener implements Listener {
                 if (!enabled) return;
                 prefs.isChannelEnabled(playerUuid, "rvnklore", "collection_completion", "CHAT")
                     .thenAccept(chatEnabled -> {
-                        if (chatEnabled) sendChatNotification(player, collectionName);
+                        if (chatEnabled) sendChatNotification(player, collectionName, collectionId);
                     })
                     .exceptionally(ex -> {
                         logger.debug("Error checking collection_completion CHAT channel: " + ex.getMessage());
-                        sendChatNotification(player, collectionName);
+                        sendChatNotification(player, collectionName, collectionId);
                         return null;
                     });
             })
             .exceptionally(ex -> {
                 logger.debug("Error checking collection_completion notification enabled: " + ex.getMessage());
-                sendChatNotification(player, collectionName);
+                sendChatNotification(player, collectionName, collectionId);
                 return null;
             });
     }
 
-    private void sendChatNotification(Player player, String collectionName) {
+    private void sendChatNotification(Player player, String collectionName, String collectionId) {
         player.sendMessage("");
         player.sendMessage(ChatColor.GOLD + "◆ " + ChatColor.BOLD + "Collection Complete!" + ChatColor.GOLD + " ◆");
         player.sendMessage(ChatColor.YELLOW + collectionName);
-        player.sendMessage(ChatColor.GRAY + "Use /lore collection to view your progress.");
+        player.sendMessage(ChatColor.GRAY + "Claim your rewards: " + ChatColor.WHITE + "/lore collection claim " + collectionId);
         player.sendMessage("");
     }
 }

@@ -87,7 +87,7 @@ permissions:
     description: View achievement progress (/lore achievement)
     default: true
   rvnklore.collection:
-    description: View and claim collection progress and rewards (/lore collection)
+    description: View collections, your progress, and claim rewards (/lore collection view|progress|claim|list)
     default: true
   rvnklore.discover:
     description: Use discover command — self-targeting (/lore discover)
@@ -249,6 +249,16 @@ permissions:
     default: op
   rvnklore.admin.collection.removeitem:
     description: Remove items from a collection (/lore collection removeitem)
+    default: op
+  # #2870: collection rewards, locks, and viewing another player's progress
+  rvnklore.admin.collection.reward:
+    description: Add, list and remove a collection's rewards (/lore collection reward)
+    default: op
+  rvnklore.admin.collection.lock:
+    description: Lock or open a collection (/lore collection lock)
+    default: op
+  rvnklore.collection.progress.others:
+    description: View another player's collection progress (/lore collection progress <player>)
     default: op
 
   # ── Admin — Dynmap ────────────────────────────────────────────────────────
