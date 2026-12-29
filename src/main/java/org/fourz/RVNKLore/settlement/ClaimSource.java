@@ -18,6 +18,11 @@ public interface ClaimSource {
 
     Optional<ClaimInfo> claimById(long id);
 
+    /** The top-level claim at block (x, z) of a world (#2878); the default scans {@link #topClaims()}. */
+    default Optional<ClaimInfo> topClaimAt(String world, int x, int z) {
+        return topClaims().stream().filter(c -> c.contains(world, x, z)).findFirst();
+    }
+
     /** Every top-level claim on the server. */
     List<ClaimInfo> topClaims();
 }

@@ -11,9 +11,11 @@ import org.bukkit.plugin.Plugin;
 import org.fourz.rvnkcore.api.settlement.EstateStewardDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementClaimDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementIcon;
 import org.fourz.rvnkcore.api.settlement.SettlementInviteDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementKind;
 import org.fourz.rvnkcore.api.settlement.SettlementMemberDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementPoiDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementResult;
 
 import java.util.ArrayList;
@@ -31,7 +33,8 @@ import java.util.stream.Collectors;
 
 /**
  * {@code /settlement} and {@code /estate} (#2722). Names with spaces are typed with underscores
- * ({@code Willis_Landing}); {@code create} takes the rest of the line.
+ * ({@code Willis_Landing}); {@code create} takes the rest of the line. Map pin and points of interest
+ * (#2878): {@code pin}, {@code poi}, and the staff forms {@code admin pin} and {@code admin poi}.
  */
 public final class SettlementCommand implements TabExecutor {
 
@@ -110,9 +113,11 @@ public final class SettlementCommand implements TabExecutor {
         s.sendMessage(g("/settlement accept|decline <name> - bring the claim you stand in, or say no"));
         s.sendMessage(g("/settlement remove <name> - take the claim you stand in out"));
         s.sendMessage(g("/settlement leave <name> | successor <player> [name]"));
+        s.sendMessage(g("/settlement pin [reset | icon <icon>] - put the map pin where you stand (founder)"));
+        s.sendMessage(g("/settlement poi add <name> [icon] | remove <name> | list - points of interest (founder)"));
         s.sendMessage(g("/estate steward add|remove|list [player]"));
         if (s.hasPermission(PERM_ADMIN)) {
-            s.sendMessage(ChatColor.GOLD + "Staff: " + g("/settlement admin rename|dissolve|kind|founder|add|remove|radius|reconcile"));
+            s.sendMessage(ChatColor.GOLD + "Staff: " + g("/settlement admin rename|dissolve|kind|founder|add|remove|radius|reconcile|pin|poi"));
         }
         s.sendMessage(ChatColor.DARK_GRAY + "Type spaces in names as _ (Willis_Landing).");
     }
@@ -145,6 +150,8 @@ public final class SettlementCommand implements TabExecutor {
             case "leave" -> needPlayer(s, a, 2, "/settlement leave <name>",
                     p -> result(s, service.leave(p.getUniqueId(), a[1])));
             case "successor" -> successor(s, a);
+            case "pin" -> pin(s, a);
+            case "poi" -> poi(s, a);
             case "admin" -> admin(s, a);
             default -> usage(s);
         }
@@ -223,6 +230,95 @@ public final class SettlementCommand implements TabExecutor {
         });
     }
 
+    // ── map pin and points of interest (#2878) ────────────────────────────────
+
+    /** The settlement whose claim the player stands in. */
+    private Optional<String> settlementHere(CommandSender s) {
+        return standingIn(s).flatMap(c -> cache.forClaim(c.id())).map(SettlementCache.Entry::name);
+    }
+
+    /**
+     * The settlement a command means: the named one, else the one whose claim the sender stands in,
+     * else the only one the player founded. {@code run} may run on another thread.
+     */
+    private void withSettlement(CommandSender s, String explicit, Consumer<String> run) {
+        if (explicit != null && !explicit.isBlank()) { run.accept(explicit); return; }
+        Optional<String> here = settlementHere(s);
+        if (here.isPresent()) { run.accept(here.get()); return; }
+        if (!(s instanceof Player p)) { s.sendMessage(ChatColor.RED + "✖ Name the settlement."); return; }
+        service.forPlayer(p.getUniqueId()).whenComplete((list, e) -> {
+            List<SettlementDTO> mine = list == null ? List.of()
+                    : list.stream().filter(x -> x.founderUuid().equals(p.getUniqueId())).toList();
+            if (mine.size() != 1) reply(p, ChatColor.RED + "✖ Name the settlement (type spaces as _), or stand in its claim.");
+            else run.accept(mine.get(0).name());
+        });
+    }
+
+    /** Runs {@code run} with the settlement whose claim the player stands in, or says to stand in one. */
+    private void here(CommandSender s, Consumer<Player> run) {
+        if (!(s instanceof Player p)) { s.sendMessage(ChatColor.RED + "✖ Only a player can do this (it uses where you stand)."); return; }
+        run.accept(p);
+    }
+
+    private void setPinHere(Player p, String settlement) {
+        org.bukkit.Location l = p.getLocation();
+        result(p, service.setPin(p.getUniqueId(), settlement, p.getWorld().getName(), l.getBlockX(), l.getBlockZ()));
+    }
+
+    private void addPoiHere(Player p, String settlement, String name, String icon) {
+        org.bukkit.Location l = p.getLocation();
+        result(p, service.addPoi(p.getUniqueId(), settlement, name, icon, p.getWorld().getName(), l.getBlockX(), l.getBlockZ()));
+    }
+
+    private void pin(CommandSender s, String[] a) {
+        String op = a.length >= 2 ? a[1].toLowerCase(Locale.ROOT) : "";
+        switch (op) {
+            case "" -> here(s, p -> {
+                Optional<String> st = settlementHere(p);
+                if (st.isEmpty()) { p.sendMessage(ChatColor.RED + "✖ Stand inside one of your settlement's claims."); return; }
+                setPinHere(p, st.get());
+            });
+            case "reset" -> withSettlement(s, a.length >= 3 ? a[2] : null, n -> result(s, service.resetPin(actor(s), n)));
+            case "icon" -> {
+                if (a.length < 3) { s.sendMessage(ChatColor.RED + "▶ Usage: /settlement pin icon <" + String.join("|", SettlementIcon.ids()) + "> [name]"); return; }
+                withSettlement(s, a.length >= 4 ? a[3] : null, n -> result(s, service.setPinIcon(actor(s), n, a[2])));
+            }
+            default -> s.sendMessage(ChatColor.RED + "▶ Usage: /settlement pin [reset [name] | icon <icon> [name]]");
+        }
+    }
+
+    private void poi(CommandSender s, String[] a) {
+        String op = a.length >= 2 ? a[1].toLowerCase(Locale.ROOT) : "";
+        switch (op) {
+            case "add" -> here(s, p -> {
+                if (a.length < 3) { p.sendMessage(ChatColor.RED + "▶ Usage: /settlement poi add <name> [icon]"); return; }
+                Optional<String> st = settlementHere(p);
+                if (st.isEmpty()) { p.sendMessage(ChatColor.RED + "✖ Stand inside one of your settlement's claims."); return; }
+                addPoiHere(p, st.get(), a[2], a.length >= 4 ? a[3] : null);
+            });
+            case "remove" -> {
+                if (a.length < 3) { s.sendMessage(ChatColor.RED + "▶ Usage: /settlement poi remove <name> [settlement]"); return; }
+                withSettlement(s, a.length >= 4 ? a[3] : null, n -> result(s, service.removePoi(actor(s), n, a[2])));
+            }
+            case "list" -> withSettlement(s, a.length >= 3 ? a[2] : null, n -> showPois(s, n));
+            default -> s.sendMessage(ChatColor.RED + "▶ Usage: /settlement poi add <name> [icon] | remove <name> | list");
+        }
+    }
+
+    private void showPois(CommandSender s, String settlement) {
+        service.find(settlement).whenComplete((o, e) -> Bukkit.getScheduler().runTask(plugin, () -> {
+            if (e != null || o == null || o.isEmpty()) { s.sendMessage(ChatColor.RED + "✖ No such settlement."); return; }
+            SettlementDTO st = o.get();
+            s.sendMessage(ChatColor.GOLD + "Points of interest in " + st.name() + " (" + st.pois().size() + " of "
+                    + service.poiLimit(st) + "):");
+            if (st.pois().isEmpty()) s.sendMessage(g(" none"));
+            for (SettlementPoiDTO p : st.pois()) {
+                s.sendMessage(ChatColor.YELLOW + " " + p.name() + g(" [" + SettlementIcon.effective(p.icon()) + "]"
+                        + (p.loreEntryId() == null ? "" : " lore page " + loreState.apply(p.loreEntryId()))));
+            }
+        }));
+    }
+
     private void info(CommandSender s, String[] a) {
         CompletableFuture<Optional<SettlementDTO>> f;
         if (a.length >= 2) {
@@ -247,6 +343,14 @@ public final class SettlementCommand implements TabExecutor {
                     .collect(Collectors.joining(", "));
             s.sendMessage(g("Claims (" + st.claims().size() + "): ") + ChatColor.WHITE + cl);
             if (st.loreEntryId() != null) s.sendMessage(g("Lore page: ") + ChatColor.WHITE + loreState.apply(st.loreEntryId()));
+            s.sendMessage(g("Map pin: ") + ChatColor.WHITE + (st.pin() == null ? "automatic" : "placed by the founder")
+                    + g(" (" + st.effectivePinIcon() + ")"));
+            int limit = service.poiLimit(st);
+            if (!st.pois().isEmpty() || limit > 0) {
+                String names = st.pois().isEmpty() ? "none"
+                        : st.pois().stream().map(SettlementPoiDTO::name).collect(Collectors.joining(", "));
+                s.sendMessage(g("Points of interest (" + st.pois().size() + " of " + limit + "): ") + ChatColor.WHITE + names);
+            }
         }));
     }
 
@@ -342,9 +446,45 @@ public final class SettlementCommand implements TabExecutor {
                 result(s, service.removeClaim(me, id));
             }
             case "radius" -> radius(s, a);
+            case "pin" -> adminPin(s, a, me);
+            case "poi" -> adminPoi(s, a, me);
             case "reconcile" -> service.reconcile().whenComplete((n, e) ->
                     reply(s, e != null ? ChatColor.RED + "✖ Reconcile failed." : ChatColor.GREEN + "✓ Reconcile: " + n + " changes."));
-            default -> s.sendMessage(ChatColor.RED + "▶ /settlement admin rename|dissolve|kind|founder|add|remove|radius|reconcile");
+            default -> s.sendMessage(ChatColor.RED + "▶ /settlement admin rename|dissolve|kind|founder|add|remove|radius|reconcile|pin|poi");
+        }
+    }
+
+    /** {@code /settlement admin pin <name> [reset | icon <icon>]}: with no action, the pin goes where you stand. */
+    private void adminPin(CommandSender s, String[] a, UUID me) {
+        if (a.length < 3) { s.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin pin <name> [reset | icon <icon>]"); return; }
+        String st = a[2];
+        String op = a.length >= 4 ? a[3].toLowerCase(Locale.ROOT) : "";
+        switch (op) {
+            case "" -> here(s, p -> setPinHere(p, st));
+            case "reset" -> result(s, service.resetPin(me, st));
+            case "icon" -> {
+                if (a.length < 5) { s.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin pin <name> icon <icon>"); return; }
+                result(s, service.setPinIcon(me, st, a[4]));
+            }
+            default -> s.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin pin <name> [reset | icon <icon>]");
+        }
+    }
+
+    /** {@code /settlement admin poi <name> add <poi> [icon] | remove <poi> | list}. */
+    private void adminPoi(CommandSender s, String[] a, UUID me) {
+        if (a.length < 4) { s.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin poi <name> add <poi> [icon] | remove <poi> | list"); return; }
+        String st = a[2];
+        switch (a[3].toLowerCase(Locale.ROOT)) {
+            case "add" -> here(s, p -> {
+                if (a.length < 5) { p.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin poi <name> add <poi> [icon]"); return; }
+                addPoiHere(p, st, a[4], a.length >= 6 ? a[5] : null);
+            });
+            case "remove" -> {
+                if (a.length < 5) { s.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin poi <name> remove <poi>"); return; }
+                result(s, service.removePoi(me, st, a[4]));
+            }
+            case "list" -> showPois(s, st);
+            default -> s.sendMessage(ChatColor.RED + "▶ Usage: /settlement admin poi <name> add <poi> [icon] | remove <poi> | list");
         }
     }
 
@@ -417,14 +557,38 @@ public final class SettlementCommand implements TabExecutor {
         }
         if (a.length == 1) {
             List<String> subs = new ArrayList<>(List.of("create", "info", "list", "invites", "invite", "accept", "decline",
-                    "remove", "leave", "successor"));
+                    "remove", "leave", "successor", "pin", "poi"));
             if (s.hasPermission(PERM_ADMIN)) subs.add("admin");
             return filter(subs, a[0]);
         }
-        if (a[0].equalsIgnoreCase("admin")) {
-            if (a.length == 2) return filter(List.of("rename", "dissolve", "kind", "founder", "add", "remove", "radius", "reconcile"), a[1]);
+        return tab(a, s.hasPermission(PERM_ADMIN));
+    }
+
+    /** Tab completion after the first word (pure, for tests). The 12 icons are offered wherever an icon goes. */
+    static List<String> tab(String[] a, boolean staff) {
+        String sub = a[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("pin")) {
+            if (a.length == 2) return filter(List.of("reset", "icon"), a[1]);
+            if (a.length == 3 && a[1].equalsIgnoreCase("icon")) return filter(SettlementIcon.ids(), a[2]);
+        }
+        if (sub.equals("poi")) {
+            if (a.length == 2) return filter(List.of("add", "remove", "list"), a[1]);
+            if (a.length == 4 && a[1].equalsIgnoreCase("add")) return filter(SettlementIcon.ids(), a[3]);
+        }
+        if (sub.equals("admin") && staff) {
+            if (a.length == 2) {
+                return filter(List.of("rename", "dissolve", "kind", "founder", "add", "remove", "radius", "reconcile", "pin", "poi"), a[1]);
+            }
             if (a.length == 4 && a[1].equalsIgnoreCase("kind")) {
                 return filter(List.of("estate", "village", "town", "city", "faction", "auto"), a[3]);
+            }
+            if (a[1].equalsIgnoreCase("pin")) {
+                if (a.length == 4) return filter(List.of("reset", "icon"), a[3]);
+                if (a.length == 5 && a[3].equalsIgnoreCase("icon")) return filter(SettlementIcon.ids(), a[4]);
+            }
+            if (a[1].equalsIgnoreCase("poi")) {
+                if (a.length == 4) return filter(List.of("add", "remove", "list"), a[3]);
+                if (a.length == 6 && a[3].equalsIgnoreCase("add")) return filter(SettlementIcon.ids(), a[5]);
             }
         }
         return List.of();

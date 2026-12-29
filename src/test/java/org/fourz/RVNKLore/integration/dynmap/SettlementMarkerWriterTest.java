@@ -99,6 +99,34 @@ class SettlementMarkerWriterTest {
     }
 
     @Test
+    @DisplayName("#2878: the pin uses its icon; each point of interest is a marker with its own icon")
+    void pinIconAndPois() {
+        MarkerIcon tower = mock(MarkerIcon.class);
+        MarkerIcon anchor = mock(MarkerIcon.class);
+        when(api.getMarkerIcon("tower")).thenReturn(tower);
+        when(api.getMarkerIcon("anchor")).thenReturn(anchor);
+        Marker pin = mock(Marker.class);
+        Marker dock = mock(Marker.class);
+        when(set.getAreaMarkers()).thenReturn(Set.of());
+        when(set.getMarkers()).thenReturn(Set.of());
+        lenient().when(set.createAreaMarker(anyString(), anyString(), anyBoolean(), anyString(),
+                any(double[].class), any(double[].class), anyBoolean())).thenReturn(mock(AreaMarker.class));
+        when(set.createMarker(eq("rvnklore_settlement_1"), anyString(), eq(false), eq("world"),
+                eq(3.5), anyDouble(), eq(4.5), eq(tower), eq(false))).thenReturn(pin);
+        when(set.createMarker(eq("rvnklore_settlement_1_poi_7"), eq("Dock"), eq(false), eq("world"),
+                eq(8.5), anyDouble(), eq(8.5), eq(anchor), eq(false))).thenReturn(dock);
+        Rect r = new Rect(new double[] {0, 10}, new double[] {0, 10});
+        Drawing d = new Drawing(1, 0x123456, "Oakvale", "<div>x</div>",
+                List.of(new Area(SettlementMapModel.areaId(1, 10), "world", r)),
+                new Pin(SettlementMapModel.pinId(1), "world", 3.5, 4.5, "tower", false),
+                List.of(new SettlementMapModel.PoiMarker(SettlementMapModel.poiId(1, 7), "world", 8.5, 8.5, "anchor",
+                        "Dock", "<div>dock</div>")));
+
+        assertEquals(3, writer.apply(List.of(d)));
+        verify(dock).setDescription("<div>dock</div>");
+    }
+
+    @Test
     @DisplayName("clear removes the whole set")
     void clearDeletesSet() {
         writer.clear();

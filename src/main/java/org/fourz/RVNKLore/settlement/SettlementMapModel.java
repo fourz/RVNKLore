@@ -2,7 +2,10 @@ package org.fourz.RVNKLore.settlement;
 
 import org.fourz.rvnkcore.api.settlement.SettlementClaimDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementIcon;
 import org.fourz.rvnkcore.api.settlement.SettlementKind;
+import org.fourz.rvnkcore.api.settlement.SettlementPinDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementPoiDTO;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +21,10 @@ import java.util.function.Predicate;
  * <p>The popup shows the name, kind, member count and, once staff approve it, the name of the
  * settlement's CITY lore entry. It never shows members, trust lists or anyone's position: the only
  * coordinates on the map are the claim rectangles themselves.</p>
+ *
+ * <p>#2878: the pin stands at the founder's spot when one is set and still inside a drawn claim, else
+ * at the centre of the largest claim; it uses the chosen icon. Each point of interest is its own
+ * marker (name, icon) in the same set; its popup names it and its settlement, never coordinates.</p>
  */
 public final class SettlementMapModel {
 
@@ -32,14 +39,37 @@ public final class SettlementMapModel {
 
     public record Area(String markerId, String world, Rect rect) { }
 
-    /** The label marker: one per settlement, at the centre of its largest drawn claim. */
-    public record Pin(String markerId, String world, double x, double z) { }
+    /**
+     * The label marker: one per settlement, at the founder's pin or the centre of its largest drawn
+     * claim. {@code automatic} is true for the centre.
+     */
+    public record Pin(String markerId, String world, double x, double z, String icon, boolean automatic) {
+        public Pin(String markerId, String world, double x, double z) {
+            this(markerId, world, x, z, SettlementIcon.DEFAULT.id(), true);
+        }
+    }
+
+    /** A point of interest marker (#2878). */
+    public record PoiMarker(String markerId, String world, double x, double z, String icon, String label, String popup) { }
 
     /** One settlement ready to draw: every area and the pin share the colour and popup. */
-    public record Drawing(int settlementId, int colour, String label, String popup, List<Area> areas, Pin pin) { }
+    public record Drawing(int settlementId, int colour, String label, String popup, List<Area> areas, Pin pin,
+                          List<PoiMarker> pois) {
+        public Drawing {
+            pois = pois == null ? List.of() : List.copyOf(pois);
+        }
+
+        public Drawing(int settlementId, int colour, String label, String popup, List<Area> areas, Pin pin) {
+            this(settlementId, colour, label, popup, areas, pin, List.of());
+        }
+    }
 
     public static String pinId(int settlementId) {
         return MARKER_PREFIX + settlementId;
+    }
+
+    public static String poiId(int settlementId, int poiId) {
+        return MARKER_PREFIX + settlementId + "_poi_" + poiId;
     }
 
     public static String areaId(int settlementId, long claimId) {
@@ -109,6 +139,23 @@ public final class SettlementMapModel {
         return h.toString();
     }
 
+    /** A point of interest's popup: its name, its settlement and kind, its approved lore page. No coordinates. */
+    public static String poiPopup(SettlementDTO s, SettlementPoiDTO p, String approvedLoreName) {
+        StringBuilder h = new StringBuilder();
+        h.append("<div style=\"font-family:sans-serif;max-width:260px;\">");
+        h.append("<b style=\"font-size:14px;\">").append(escape(p.name())).append("</b>");
+        h.append(" <span style=\"background:#5865F2;color:#fff;padding:1px 6px;border-radius:3px;font-size:11px;\">")
+                .append("Point of interest</span>");
+        h.append("<br><span style=\"font-size:12px;\">In ").append(escape(s.name())).append(" (")
+                .append(kindName(s.kind())).append(")</span>");
+        if (approvedLoreName != null && !approvedLoreName.isBlank()) {
+            h.append("<br><span style=\"color:#888;font-size:11px;\">Lore: ")
+                    .append(escape(approvedLoreName)).append("</span>");
+        }
+        h.append("</div>");
+        return h.toString();
+    }
+
     /** GriefPrevention corners are inclusive blocks; the drawn edge goes to the far side of the last block. */
     public static Rect rect(ClaimInfo c) {
         return new Rect(new double[] {c.minX(), c.maxX() + 1.0}, new double[] {c.minZ(), c.maxZ() + 1.0});
@@ -141,9 +188,35 @@ public final class SettlementMapModel {
         }
         if (largest == null) return Optional.empty();
         String lore = s.loreEntryId() == null ? null : approvedLore.apply(s.loreEntryId()).orElse(null);
-        Pin pin = new Pin(pinId(s.id()), largest.world(),
-                (largest.minX() + largest.maxX() + 1) / 2.0, (largest.minZ() + largest.maxZ() + 1) / 2.0);
-        return Optional.of(new Drawing(s.id(), colour(s.id()), label(s), popup(s, lore), List.copyOf(areas), pin));
+        String icon = s.effectivePinIcon();
+        SettlementPinDTO set = s.pin();
+        Pin pin;
+        if (set != null && spotDrawn(s, set.claimId(), set.world(), set.x(), set.z(), claims, worldKnown)) {
+            pin = new Pin(pinId(s.id()), set.world(), set.x() + 0.5, set.z() + 0.5, icon, false);
+        } else {
+            pin = new Pin(pinId(s.id()), largest.world(),
+                    (largest.minX() + largest.maxX() + 1) / 2.0, (largest.minZ() + largest.maxZ() + 1) / 2.0, icon, true);
+        }
+        List<PoiMarker> pois = new ArrayList<>();
+        for (SettlementPoiDTO p : s.pois()) {
+            if (!spotDrawn(s, p.claimId(), p.world(), p.x(), p.z(), claims, worldKnown)) continue;
+            String poiLore = p.loreEntryId() == null ? null : approvedLore.apply(p.loreEntryId()).orElse(null);
+            pois.add(new PoiMarker(poiId(s.id(), p.id()), p.world(), p.x() + 0.5, p.z() + 0.5,
+                    SettlementIcon.effective(p.icon()), p.name(), poiPopup(s, p, poiLore)));
+        }
+        return Optional.of(new Drawing(s.id(), colour(s.id()), label(s), popup(s, lore), List.copyOf(areas), pin, pois));
+    }
+
+    /** A spot is drawn when its claim is still a member, the land plugin has it, it contains the spot, and the world is known. */
+    static boolean spotDrawn(SettlementDTO s, long claimId, String world, int x, int z,
+                             Function<Long, Optional<ClaimInfo>> claims, Predicate<String> worldKnown) {
+        if (world == null || !s.hasClaim(claimId) || !worldKnown.test(world)) return false;
+        return claims.apply(claimId).map(c -> c.contains(world, x, z)).orElse(false);
+    }
+
+    /** The block the pin stands on, for the store's map spot (the website opens the map there). */
+    public static int[] block(Pin pin) {
+        return new int[] {(int) Math.floor(pin.x()), (int) Math.floor(pin.z())};
     }
 
     static String escape(String text) {

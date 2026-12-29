@@ -1,6 +1,7 @@
 package org.fourz.RVNKLore.settlement;
 
 import org.fourz.rvnkcore.api.settlement.SettlementDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementPoiDTO;
 
 import java.util.UUID;
 
@@ -23,6 +24,18 @@ public interface SettlementHooks {
     default void renamed(SettlementDTO s) { }
 
     default void dissolved(SettlementDTO s) { }
+
+    /**
+     * A point of interest was added (#2878). @return the id of the pending LANDMARK lore entry made
+     * at its spot, or null
+     */
+    default String poiAdded(SettlementDTO s, SettlementPoiDTO poi, UUID actor) { return null; }
+
+    /**
+     * A point of interest was removed (#2878): archive its lore entry if it is still pending; an
+     * approved entry stays in the lore. @return true when a pending entry was archived
+     */
+    default boolean poiRemoved(SettlementDTO s, SettlementPoiDTO poi) { return false; }
 
     /** After any successful write (refreshes the claim cache). */
     default void changed() { }

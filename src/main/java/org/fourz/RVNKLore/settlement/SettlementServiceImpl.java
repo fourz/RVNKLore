@@ -6,9 +6,12 @@ import org.fourz.rvnkcore.api.settlement.ISettlementStore;
 import org.fourz.rvnkcore.api.settlement.SettlementClaimDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementConflictException;
 import org.fourz.rvnkcore.api.settlement.SettlementDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementIcon;
 import org.fourz.rvnkcore.api.settlement.SettlementInviteDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementKind;
 import org.fourz.rvnkcore.api.settlement.SettlementMemberDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementPinDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementPoiDTO;
 import org.fourz.rvnkcore.api.settlement.SettlementResult;
 import org.fourz.rvnkcore.api.settlement.SettlementResult.Status;
 import org.fourz.rvnkcore.api.settlement.SettlementRole;
@@ -26,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -80,6 +84,12 @@ public final class SettlementServiceImpl implements ISettlementService {
                 claimId == null || !claims.isAvailable() ? null : claims.claimById(claimId).orElse(null)), main);
     }
 
+    /** Facts for an action at a spot (#2878): the top-level claim at block (x, z) of the world. */
+    private CompletableFuture<Facts> factsAt(UUID actor, String world, int x, int z) {
+        return CompletableFuture.supplyAsync(() -> new Facts(players.isStaff(actor),
+                world == null || !claims.isAvailable() ? null : claims.topClaimAt(world, x, z).orElse(null)), main);
+    }
+
     private interface Work {
         SettlementResult run();
     }
@@ -101,6 +111,17 @@ public final class SettlementServiceImpl implements ISettlementService {
 
     private CompletableFuture<SettlementResult> act(UUID actor, Long claimId, java.util.function.Function<Facts, SettlementResult> body) {
         return facts(actor, claimId).thenApplyAsync(f -> guard(() -> {
+            synchronized (lock) {
+                SettlementResult r = body.apply(f);
+                if (r.ok()) hooks.changed();
+                return r;
+            }
+        }), async);
+    }
+
+    private CompletableFuture<SettlementResult> actAt(UUID actor, String world, int x, int z,
+                                                      Function<Facts, SettlementResult> body) {
+        return factsAt(actor, world, x, z).thenApplyAsync(f -> guard(() -> {
             synchronized (lock) {
                 SettlementResult r = body.apply(f);
                 if (r.ok()) hooks.changed();
@@ -151,16 +172,181 @@ public final class SettlementServiceImpl implements ISettlementService {
         SettlementDTO s = reload(id);
         if (s == null) return null;
         if (s.claims().isEmpty()) {
+            for (SettlementPoiDTO p : s.pois()) hooks.poiRemoved(s, p);
             store.delete(id);
             hooks.dissolved(s);
             return null;
         }
+        landCheck(s, null);
         for (SettlementMemberDTO m : s.members()) {
             if (m.role() != SettlementRole.FOUNDER && !ownsAny(s, m.playerUuid())) store.removeMember(id, m.playerUuid());
         }
         s = autoKind(reload(id));
         for (Long c : removedClaims) hooks.claimRemoved(s, c);
         return s;
+    }
+
+    // ── map pin and points of interest (#2878) ────────────────────────────────
+
+    /**
+     * True when block (x, z) of {@code world} is inside one of the settlement's claims. {@code at} is
+     * the top-level claim the land plugin has there (null for none).
+     */
+    static boolean insideClaims(SettlementDTO s, ClaimInfo at, String world, int x, int z) {
+        return s != null && at != null && s.hasClaim(at.id()) && at.contains(world, x, z);
+    }
+
+    /** True when the spot no longer belongs: its claim left the settlement, or (live bounds given) shrank off it. */
+    private static boolean spotGone(SettlementDTO s, long claimId, String world, int x, int z,
+                                    Function<Long, Optional<ClaimInfo>> live) {
+        if (!s.hasClaim(claimId)) return true;
+        if (live == null) return false;
+        Optional<ClaimInfo> c = live.apply(claimId);
+        return c.isPresent() && !c.get().contains(world, x, z);
+    }
+
+    /**
+     * The land check (#2878): a pin whose claim left goes back to automatic; a point of interest whose
+     * claim left is removed and its pending lore entry archived. The founder is told.
+     *
+     * @param live claim id to live bounds, to catch a claim resized off a spot; null skips that check
+     * @return the number of changes
+     */
+    private int landCheck(SettlementDTO s, Function<Long, Optional<ClaimInfo>> live) {
+        if (s == null) return 0;
+        List<String> notes = new ArrayList<>();
+        SettlementPinDTO pin = s.pin();
+        if (pin != null && spotGone(s, pin.claimId(), pin.world(), pin.x(), pin.z(), live)) {
+            store.clearPin(s.id());
+            notes.add("the map pin went back to automatic");
+        }
+        for (SettlementPoiDTO p : s.pois()) {
+            if (!spotGone(s, p.claimId(), p.world(), p.x(), p.z(), live)) continue;
+            store.removePoi(p.id());
+            boolean archived = hooks.poiRemoved(s, p);
+            notes.add("the point of interest " + p.name() + " was removed"
+                    + (archived ? " and its pending lore page archived" : ""));
+        }
+        if (!notes.isEmpty()) {
+            hooks.tell(s.founderUuid(), "Land left " + s.name() + ": " + String.join("; ", notes) + ".");
+        }
+        return notes.size();
+    }
+
+    /** The points of interest this settlement may have, by its kind (faction: by member count). */
+    public int poiLimit(SettlementDTO s) {
+        return settings.get().poiLimit(s.kind(), s.members().size());
+    }
+
+    private static SettlementResult founderOnly(Facts f, SettlementDTO s, UUID actor) {
+        if (f.staff() || s.founderUuid().equals(actor)) return null;
+        return fail(Status.NOT_ALLOWED, "Only the founder of " + s.name() + " or staff can do this.");
+    }
+
+    private static SettlementResult notInside(SettlementDTO s) {
+        return fail(Status.NOT_A_CLAIM, "Stand inside one of " + s.name() + "'s claims.");
+    }
+
+    private static String iconList() {
+        return String.join(", ", SettlementIcon.ids());
+    }
+
+    @Override
+    public CompletableFuture<SettlementResult> setPin(UUID actor, String settlement, String world, int x, int z) {
+        return actAt(actor, world, x, z, f -> {
+            SettlementDTO s = byName(settlement).orElse(null);
+            if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            SettlementResult no = founderOnly(f, s, actor);
+            if (no != null) return no;
+            if (!insideClaims(s, f.claim(), world, x, z)) return notInside(s);
+            store.setPin(s.id(), world, x, z, f.claim().id());
+            return SettlementResult.ok(reload(s.id()), "The map pin of " + s.name() + " is now here.");
+        });
+    }
+
+    @Override
+    public CompletableFuture<SettlementResult> resetPin(UUID actor, String settlement) {
+        return act(actor, null, f -> {
+            SettlementDTO s = byName(settlement).orElse(null);
+            if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            SettlementResult no = founderOnly(f, s, actor);
+            if (no != null) return no;
+            if (s.pin() == null) return SettlementResult.ok(s, "The map pin of " + s.name() + " is already automatic.");
+            store.clearPin(s.id());
+            return SettlementResult.ok(reload(s.id()), "The map pin of " + s.name()
+                    + " went back to automatic (the middle of its largest claim). The icon stays.");
+        });
+    }
+
+    @Override
+    public CompletableFuture<SettlementResult> setPinIcon(UUID actor, String settlement, String icon) {
+        SettlementIcon i = SettlementIcon.parse(icon);
+        if (i == null) return CompletableFuture.completedFuture(fail(Status.INVALID, "Pick an icon: " + iconList() + "."));
+        return act(actor, null, f -> {
+            SettlementDTO s = byName(settlement).orElse(null);
+            if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            SettlementResult no = founderOnly(f, s, actor);
+            if (no != null) return no;
+            store.setPinIcon(s.id(), i.id());
+            return SettlementResult.ok(reload(s.id()), "The map pin of " + s.name() + " now shows " + i.id() + ".");
+        });
+    }
+
+    @Override
+    public CompletableFuture<SettlementResult> addPoi(UUID actor, String settlement, String name, String icon,
+                                                      String world, int x, int z) {
+        String n = norm(name);
+        if (!SettlementSettings.validName(n)) {
+            return CompletableFuture.completedFuture(fail(Status.INVALID,
+                    "A point of interest name is 3-32 letters, digits, spaces or hyphens."));
+        }
+        SettlementIcon i = icon == null || icon.isBlank() ? null : SettlementIcon.parse(icon);
+        if (icon != null && !icon.isBlank() && i == null) {
+            return CompletableFuture.completedFuture(fail(Status.INVALID, "Pick an icon: " + iconList() + "."));
+        }
+        return actAt(actor, world, x, z, f -> {
+            SettlementDTO s = byName(settlement).orElse(null);
+            if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            SettlementResult no = founderOnly(f, s, actor);
+            if (no != null) return no;
+            if (!insideClaims(s, f.claim(), world, x, z)) return notInside(s);
+            int limit = poiLimit(s);
+            if (limit == 0) {
+                String k = s.kind().name().toLowerCase();
+                return fail(Status.NOT_ALLOWED, ("aeiou".indexOf(k.charAt(0)) >= 0 ? "An " : "A ") + k + " has no points of interest."
+                        + " A town has 1, a city 2" + (s.kind() == SettlementKind.FACTION
+                                ? "; a faction counts as a town from " + settings.get().townFrom() + " members." : "."));
+            }
+            if (s.pois().size() >= limit) {
+                return fail(Status.NOT_ALLOWED, s.name() + " has all " + limit + " of its points of interest."
+                        + " Remove one first: /settlement poi remove <name>.");
+            }
+            if (s.poi(n).isPresent()) return fail(Status.NAME_TAKEN, s.name() + " already has a point of interest called " + n + ".");
+            SettlementPoiDTO poi = store.addPoi(s.id(), n, i == null ? null : i.id(), world, x, z, f.claim().id(),
+                    actor, clock.getAsLong());
+            String lore = hooks.poiAdded(s, poi, actor);
+            if (lore != null) store.setPoiLoreEntryId(poi.id(), lore);
+            return SettlementResult.ok(reload(s.id()), "Added the point of interest " + n + " to " + s.name() + "."
+                    + (lore != null ? " Its lore page waits for staff approval." : " No lore page was made; please tell staff."));
+        });
+    }
+
+    @Override
+    public CompletableFuture<SettlementResult> removePoi(UUID actor, String settlement, String name) {
+        String n = norm(name);
+        return act(actor, null, f -> {
+            SettlementDTO s = byName(settlement).orElse(null);
+            if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            SettlementResult no = founderOnly(f, s, actor);
+            if (no != null) return no;
+            SettlementPoiDTO p = s.poi(n).orElse(null);
+            if (p == null) return fail(Status.NOT_FOUND, s.name() + " has no point of interest called " + n + ".");
+            store.removePoi(p.id());
+            boolean archived = hooks.poiRemoved(s, p);
+            return SettlementResult.ok(reload(s.id()), "Removed the point of interest " + p.name() + "."
+                    + (archived ? " Its pending lore page was archived."
+                            : p.loreEntryId() != null ? " An approved lore page stays in the lore." : ""));
+        });
     }
 
     private String inviteLine(SettlementDTO s) {
@@ -414,6 +600,7 @@ public final class SettlementServiceImpl implements ISettlementService {
             if (!f.staff()) return notStaff();
             SettlementDTO s = byName(settlement).orElse(null);
             if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            for (SettlementPoiDTO p : s.pois()) hooks.poiRemoved(s, p);
             store.delete(s.id());
             hooks.dissolved(s);
             return SettlementResult.ok(null, "Dissolved " + s.name() + ".");
@@ -530,6 +717,14 @@ public final class SettlementServiceImpl implements ISettlementService {
                                     continue;
                                 }
                                 if (after.members().size() != before || after.kind() != s.kind()) changes++;
+                                if (available) {
+                                    // #2878: a claim resized off the pin or a point of interest
+                                    int moved = landCheck(after, id -> live.getOrDefault(id, Optional.empty()));
+                                    if (moved > 0) {
+                                        changes += moved;
+                                        after = reload(after.id());
+                                    }
+                                }
                                 if (banned.contains(after.founderUuid())) {
                                     Optional<UUID> next = longestMember(after, after.founderUuid(), banned);
                                     if (next.isPresent()) {

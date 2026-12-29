@@ -168,6 +168,11 @@ public class LoreMarkerManager {
             return false;
         }
 
+        // A settlement point of interest is drawn by the Settlements layer, without coordinates (#2878)
+        if (entry.hasMetadata(org.fourz.RVNKLore.settlement.BukkitSettlementHooks.META_POI_ID)) {
+            return false;
+        }
+
         // Must have a valid location
         if (entry.getLocation() == null || entry.getLocation().getWorld() == null) {
             return false;

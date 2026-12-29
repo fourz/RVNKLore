@@ -19,6 +19,11 @@ public record ClaimInfo(long id, String world, UUID owner, String ownerName, int
         return (minZ + maxZ) / 2;
     }
 
+    /** True when block (x, z) in {@code world} is inside the claim (corners inclusive). */
+    public boolean contains(String inWorld, int x, int z) {
+        return world != null && world.equals(inWorld) && x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+    }
+
     /** Distance in blocks from (x, z) to the nearest point of the claim; 0 inside it. */
     public double distanceTo(int x, int z) {
         int dx = Math.max(0, Math.max(minX - x, x - maxX));

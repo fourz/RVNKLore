@@ -18,7 +18,8 @@ import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
 /**
- * Wires settlements (#2722): needs GriefPrevention and RVNKCore 1.5.174+ (the settlement store).
+ * Wires settlements (#2722): needs GriefPrevention and RVNKCore 1.5.176+ (the settlement store with
+ * map pins and points of interest, #2878).
  * Referenced only from inside a try/catch(Throwable) in {@link RVNKLore}, so an older RVNKCore
  * without the settlement classes leaves the rest of RVNKLore running.
  */
@@ -52,7 +53,12 @@ public final class SettlementModule {
         LogManager log = LogManager.getInstance(plugin, SettlementModule.class);
         ISettlementStore store = RVNKCore.getServiceSafe(ISettlementStore.class);
         if (store == null) {
-            log.info("Settlements off: RVNKCore has no settlement store (needs RVNKCore 1.5.174+)");
+            log.info("Settlements off: RVNKCore has no settlement store (needs RVNKCore 1.5.176+)");
+            return null;
+        }
+        if (!hasPinContract()) {
+            // 1.5.174/175 have the store but not the pin columns; this build reads them (#2878).
+            log.warning("Settlements off: RVNKCore is older than 1.5.176 (no map pins). Update RVNKCore first.");
             return null;
         }
         SettlementModule m = new SettlementModule(plugin);
@@ -113,6 +119,17 @@ public final class SettlementModule {
         log.info("Settlements enabled (server " + store.serverId() + ", enter-notice " + settings.get().enterNotice()
                 + ", map-layer " + settings.get().mapLayer() + ")");
         return m;
+    }
+
+    /** True when RVNKCore has the #2878 settlement store and DTO (pins and points of interest). */
+    static boolean hasPinContract() {
+        try {
+            org.fourz.rvnkcore.api.settlement.SettlementDTO.class.getMethod("pois");
+            ISettlementStore.class.getMethod("setPin", int.class, String.class, int.class, int.class, long.class);
+            return true;
+        } catch (NoSuchMethodException | LinkageError e) {
+            return false;
+        }
     }
 
     public void stop() {
