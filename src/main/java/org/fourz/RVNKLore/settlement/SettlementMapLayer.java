@@ -16,6 +16,7 @@ import org.fourz.rvnkcore.api.event.settlement.SettlementDissolvedEvent;
 import org.fourz.rvnkcore.api.event.settlement.SettlementFounderChangedEvent;
 import org.fourz.rvnkcore.api.settlement.ISettlementStore;
 import org.fourz.rvnkcore.api.settlement.SettlementDTO;
+import org.fourz.rvnkcore.api.settlement.SettlementSpotDTO;
 import org.fourz.rvnkcore.util.log.LogManager;
 
 import java.util.ArrayList;
@@ -98,11 +99,40 @@ public final class SettlementMapLayer implements Listener {
                     this::approvedLoreName).ifPresent(drawings::add);
         }
         int count = dynmap.drawSettlements(drawings);
+        saveMapSpots(all, drawings);
         if (count != lastCount) {
             log.info("Settlement map: " + drawings.size() + " of " + all.size() + " settlements drawn ("
                     + count + " markers)");
             lastCount = count;
         }
+    }
+
+    /**
+     * Stores where each pin was drawn when it moved (#2878), so the REST can send the automatic
+     * pin's spot and the website can open the map there. Async; only changed spots are written.
+     */
+    private void saveMapSpots(List<SettlementDTO> all, List<SettlementMapModel.Drawing> drawings) {
+        java.util.Map<Integer, SettlementDTO> byId = new java.util.HashMap<>();
+        for (SettlementDTO s : all) byId.put(s.id(), s);
+        List<Object[]> changed = new ArrayList<>();
+        for (SettlementMapModel.Drawing d : drawings) {
+            SettlementDTO s = byId.get(d.settlementId());
+            if (s == null) continue;
+            int[] b = SettlementMapModel.block(d.pin());
+            SettlementSpotDTO spot = new SettlementSpotDTO(d.pin().world(), b[0], b[1]);
+            if (!spot.equals(s.mapSpot())) changed.add(new Object[] {s.id(), spot});
+        }
+        if (changed.isEmpty()) return;
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            for (Object[] c : changed) {
+                SettlementSpotDTO spot = (SettlementSpotDTO) c[1];
+                try {
+                    store.setMapSpot((Integer) c[0], spot.world(), spot.x(), spot.z());
+                } catch (RuntimeException e) {
+                    log.warning("Settlement map: map spot write failed: " + e.getMessage());
+                }
+            }
+        });
     }
 
     private Optional<String> approvedLoreName(String loreEntryId) {

@@ -9,19 +9,24 @@ import org.fourz.RVNKLore.settlement.SettlementMapModel;
 import org.fourz.RVNKLore.settlement.SettlementMapModel.Area;
 import org.fourz.RVNKLore.settlement.SettlementMapModel.Drawing;
 import org.fourz.RVNKLore.settlement.SettlementMapModel.Pin;
+import org.fourz.RVNKLore.settlement.SettlementMapModel.PoiMarker;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Writes the planned settlements into the {@code rvnklore_settlements} marker set (#2723).
  * Main thread only (Dynmap marker API). Each call brings the set to exactly the given drawings:
  * markers that are no longer planned are deleted, the rest are updated in place or created.
+ * Pins and points of interest (#2878) are point markers with their own icon.
  */
 public final class SettlementMarkerWriter {
 
+    /** The icon when none is chosen or Dynmap lacks the chosen one (SettlementIcon.DEFAULT). */
     static final String ICON = "house";
     static final int LAYER_PRIORITY = 30;
     static final double FILL_OPACITY = 0.25;
@@ -58,6 +63,7 @@ public final class SettlementMarkerWriter {
         for (Drawing d : drawings) {
             for (Area a : d.areas()) wantAreas.add(a.markerId());
             wantPins.add(d.pin().markerId());
+            for (PoiMarker p : d.pois()) wantPins.add(p.markerId());
         }
         for (AreaMarker m : new ArrayList<>(set.getAreaMarkers())) {
             if (!wantAreas.contains(m.getMarkerID())) m.deleteMarker();
@@ -65,16 +71,30 @@ public final class SettlementMarkerWriter {
         for (Marker m : new ArrayList<>(set.getMarkers())) {
             if (!wantPins.contains(m.getMarkerID())) m.deleteMarker();
         }
-        MarkerIcon icon = markerApi.getMarkerIcon(ICON);
-        if (icon == null) icon = markerApi.getMarkerIcon(MarkerIcon.DEFAULT);
+        Map<String, MarkerIcon> icons = new HashMap<>();
         int count = 0;
         for (Drawing d : drawings) {
             for (Area a : d.areas()) {
                 if (writeArea(set, d, a)) count++;
             }
-            if (writePin(set, d, icon)) count++;
+            Pin p = d.pin();
+            if (writePoint(set, p.markerId(), d.label(), d.popup(), p.world(), p.x(), p.z(), icon(icons, p.icon()))) count++;
+            for (PoiMarker poi : d.pois()) {
+                if (writePoint(set, poi.markerId(), poi.label(), poi.popup(), poi.world(), poi.x(), poi.z(),
+                        icon(icons, poi.icon()))) count++;
+            }
         }
         return count;
+    }
+
+    /** The Dynmap icon for an id: the id, else the default house, else Dynmap's default. */
+    private MarkerIcon icon(Map<String, MarkerIcon> cache, String id) {
+        return cache.computeIfAbsent(id == null ? ICON : id, k -> {
+            MarkerIcon i = markerApi.getMarkerIcon(k);
+            if (i == null) i = markerApi.getMarkerIcon(ICON);
+            if (i == null) i = markerApi.getMarkerIcon(MarkerIcon.DEFAULT);
+            return i;
+        });
     }
 
     private boolean writeArea(MarkerSet set, Drawing d, Area a) {
@@ -98,17 +118,18 @@ public final class SettlementMarkerWriter {
         return true;
     }
 
-    private boolean writePin(MarkerSet set, Drawing d, MarkerIcon icon) {
-        Pin p = d.pin();
-        Marker m = set.findMarker(p.markerId());
+    private boolean writePoint(MarkerSet set, String id, String label, String popup, String world, double x, double z,
+                               MarkerIcon icon) {
+        Marker m = set.findMarker(id);
         if (m == null) {
-            m = set.createMarker(p.markerId(), d.label(), false, p.world(), p.x(), PIN_Y, p.z(), icon, false);
+            m = set.createMarker(id, label, false, world, x, PIN_Y, z, icon, false);
             if (m == null) return false;
         } else {
-            m.setLabel(d.label());
-            m.setLocation(p.world(), p.x(), PIN_Y, p.z());
+            m.setLabel(label);
+            m.setLocation(world, x, PIN_Y, z);
+            if (icon != null && m.getMarkerIcon() != icon) m.setMarkerIcon(icon);
         }
-        m.setDescription(d.popup());
+        m.setDescription(popup);
         return true;
     }
 

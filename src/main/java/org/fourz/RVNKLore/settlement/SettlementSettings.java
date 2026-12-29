@@ -1,6 +1,7 @@
 package org.fourz.RVNKLore.settlement;
 
 import org.bukkit.configuration.ConfigurationSection;
+import org.fourz.rvnkcore.api.settlement.SettlementKind;
 
 /**
  * {@code settlements.*} in config.yml (#2722). Every key has a code default: existing servers keep
@@ -29,6 +30,21 @@ public record SettlementSettings(boolean enterNotice, boolean exitNotice, int vi
                 Math.max(16, s.getInt("max-radius", d.maxRadius())),
                 s.getBoolean("map-layer", d.mapLayer()),
                 Math.max(1, s.getInt("map-refresh-minutes", d.mapRefreshMinutes())));
+    }
+
+    /**
+     * How many points of interest a settlement may have (#2878, Derek 2026-12-28): estate 0,
+     * village 0, town 1, city 2. A staff-set faction follows its member count with the same
+     * thresholds: below {@code town-from} 0, from {@code town-from} 1, from {@code city-from} 2.
+     */
+    public int poiLimit(SettlementKind kind, int members) {
+        SettlementKind k = kind == SettlementKind.FACTION || kind == null
+                ? SettlementKind.byMembers(members, villageFrom, townFrom, cityFrom) : kind;
+        return switch (k) {
+            case TOWN -> 1;
+            case CITY -> 2;
+            default -> 0;
+        };
     }
 
     /** A name players may use: 3-32 letters, digits, spaces and hyphens (the CITY lore name rule). */

@@ -47,6 +47,13 @@ public final class GpClaimSource implements ClaimSource {
     }
 
     @Override
+    public Optional<ClaimInfo> topClaimAt(String world, int x, int z) {
+        org.bukkit.World w = world == null ? null : org.bukkit.Bukkit.getWorld(world);
+        if (w == null) return Optional.empty();
+        return topClaimAt(new Location(w, x + 0.5, w.getMinHeight() + 1.0, z + 0.5));
+    }
+
+    @Override
     public Optional<ClaimInfo> claimById(long id) {
         // Only a top-level claim may be in a settlement; a subdivision id gives nothing.
         return gp.getClaimById(id).filter(c -> c.parent == null && c.inDataStore).map(GpClaimSource::info);
