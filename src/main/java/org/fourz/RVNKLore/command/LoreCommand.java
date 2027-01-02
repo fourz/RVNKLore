@@ -42,6 +42,7 @@ public class LoreCommand implements CommandExecutor, TabCompleter {
         registerSubCommand("approve", new LoreApproveSubCommand(plugin));
         registerSubCommand("reject", new LoreRejectSubCommand(plugin));
         registerSubCommand("delete", new LoreDeleteSubCommand(plugin));
+        registerSubCommand("settlement", new LoreSettlementSubCommand(plugin)); // #2893 link/merge a lore page
         registerSubCommand("edit", new LoreEditSubCommand(plugin));
         registerSubCommand("reload", new LoreReloadSubCommand(plugin));
         registerSubCommand("export", new LoreExportSubCommand(plugin));

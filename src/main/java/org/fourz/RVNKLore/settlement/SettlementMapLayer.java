@@ -137,9 +137,10 @@ public final class SettlementMapLayer implements Listener {
 
     private Optional<String> approvedLoreName(String loreEntryId) {
         if (plugin.getLoreManager() == null) return Optional.empty();
+        // #2893: name and description; the popup shows the description under the name
         return plugin.getLoreManager().getLoreEntryByIdSync(loreEntryId)
                 .filter(LoreEntry::isApproved)
-                .map(LoreEntry::getName);
+                .map(e -> SettlementMapModel.loreLine(e.getName(), e.getDescription()));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

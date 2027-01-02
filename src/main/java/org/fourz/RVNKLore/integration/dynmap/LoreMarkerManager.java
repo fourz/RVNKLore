@@ -49,6 +49,8 @@ public class LoreMarkerManager {
      */
     public void createOrUpdateMarker(LoreEntry entry) {
         if (!shouldHaveMarker(entry)) {
+            // #2893: a settlement's lore page keeps no icon of its own (one that was drawn before goes)
+            if (isSettlementPage(entry)) deleteMarker(entry.getId());
             return;
         }
 
@@ -142,7 +144,8 @@ public class LoreMarkerManager {
             return;
         }
 
-        List<LoreEntry> entries = plugin.getLoreManager().getAllLoreEntriesSync().stream()
+        List<LoreEntry> all = plugin.getLoreManager().getAllLoreEntriesSync();
+        List<LoreEntry> entries = all.stream()
             .filter(this::shouldHaveMarker)
             .collect(Collectors.toList());
 
@@ -151,8 +154,28 @@ public class LoreMarkerManager {
             createOrUpdateMarker(entry);
             count++;
         }
+        // #2893: Dynmap keeps markers across restarts; remove the city icon of every settlement page
+        int removed = 0;
+        for (LoreEntry entry : all) {
+            if (isSettlementPage(entry)) {
+                deleteMarker(entry.getId());
+                removed++;
+            }
+        }
 
-        logger.info("Populated " + count + " Dynmap markers from lore entries");
+        logger.info("Populated " + count + " Dynmap markers from lore entries"
+            + (removed > 0 ? " (" + removed + " settlement page(s) drawn by the Settlements layer instead)" : ""));
+    }
+
+    /**
+     * A settlement's own lore page (#2893): tied to a settlement that is not dissolved. Its settlement marker
+     * carries the page; a dissolved settlement's page gets its city icon back.
+     */
+    public static boolean isSettlementPage(LoreEntry entry) {
+        return entry != null
+            && entry.hasMetadata(org.fourz.RVNKLore.settlement.BukkitSettlementHooks.META_SETTLEMENT_ID)
+            && !entry.hasMetadata(org.fourz.RVNKLore.settlement.BukkitSettlementHooks.META_POI_ID)
+            && !entry.hasMetadata("settlement_dissolved");
     }
 
     /**
@@ -170,6 +193,11 @@ public class LoreMarkerManager {
 
         // A settlement point of interest is drawn by the Settlements layer, without coordinates (#2878)
         if (entry.hasMetadata(org.fourz.RVNKLore.settlement.BukkitSettlementHooks.META_POI_ID)) {
+            return false;
+        }
+
+        // A settlement's lore page is drawn by the Settlements layer: one marker per settlement (#2893)
+        if (isSettlementPage(entry)) {
             return false;
         }
 

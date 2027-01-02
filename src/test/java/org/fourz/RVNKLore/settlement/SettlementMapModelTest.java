@@ -99,6 +99,15 @@ class SettlementMapModelTest {
     }
 
     @Test
+    @DisplayName("popup shows the lore page's description under its name (#2893)")
+    void popupCarriesLoreText() {
+        SettlementDTO s = settlement(1, "Qorktown", SettlementKind.ESTATE, null, 1, 10);
+        String html = SettlementMapModel.popup(s, SettlementMapModel.loreLine("Qorktown", "A villager <town>."));
+        assertTrue(html.contains("Lore: Qorktown</span>"));
+        assertTrue(html.contains("A villager &lt;town&gt;."));
+    }
+
+    @Test
     @DisplayName("popup escapes html in names")
     void popupEscapes() {
         String html = SettlementMapModel.popup(settlement(1, "<b>&\"x", SettlementKind.CITY, null, 1, 10), "<i>");
