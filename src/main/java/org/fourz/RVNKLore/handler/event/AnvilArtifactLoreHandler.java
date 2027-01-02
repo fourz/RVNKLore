@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler.event;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -87,7 +88,7 @@ public class AnvilArtifactLoreHandler extends DefaultLoreHandler {
         entry.setName(artifactName);
         entry.setDescription(description.toString());
         entry.setLocation(player.getLocation());
-        entry.setSubmittedBy(player.getName());
+        entry.setSubmittedBy(Submitter.of(player.getUniqueId()));
 
         entry.addMetadata("sub_type", "artifact");
         entry.addMetadata("material", material.name());

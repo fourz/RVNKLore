@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.settlement;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -105,7 +106,7 @@ public final class BukkitSettlementHooks implements SettlementHooks {
             entry.setName(s.name());
             entry.setDescription("A settlement founded by " + name(founder) + " on " + LocalDate.now() + ".");
             entry.setLocation(loc);
-            entry.setSubmittedBy(name(founder));
+            entry.setSubmittedBy(Submitter.of(founder));
             entry.addMetadata(META_SETTLEMENT_ID, String.valueOf(s.id()));
             entry.addMetadata(META_SERVER, store.serverId());
             entry.addMetadata("claim_ids", claimIds(s));
@@ -155,7 +156,7 @@ public final class BukkitSettlementHooks implements SettlementHooks {
             entry.setName(loreName);
             entry.setDescription("A point of interest in " + s.name() + ", named by " + name(actor) + " on " + LocalDate.now() + ".");
             entry.setLocation(loc);
-            entry.setSubmittedBy(name(actor));
+            entry.setSubmittedBy(Submitter.of(actor));
             entry.addMetadata(META_SETTLEMENT_ID, String.valueOf(s.id()));
             entry.addMetadata(META_SERVER, store.serverId());
             entry.addMetadata(META_POI_ID, String.valueOf(poi.id()));

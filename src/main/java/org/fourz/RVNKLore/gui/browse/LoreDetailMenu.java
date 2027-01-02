@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.gui.browse;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -164,7 +165,7 @@ public class LoreDetailMenu extends MenuHolder {
      * Create author item.
      */
     private org.bukkit.inventory.ItemStack createAuthorItem() {
-        String author = entry.getSubmittedBy();
+        String author = Submitter.display(entry.getSubmittedBy());
         if (author == null) author = "Unknown";
 
         return new ItemBuilder(Material.PLAYER_HEAD)

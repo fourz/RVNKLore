@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command.output;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.inventory.ItemStack;
@@ -101,7 +102,7 @@ public class DisplayFactory {
         }
         
         if (entry.getSubmittedBy() != null) {
-            sender.sendMessage(ChatColor.YELLOW + "Submitted by: " + entry.getSubmittedBy());
+            sender.sendMessage(ChatColor.YELLOW + "Submitted by: " + Submitter.display(entry.getSubmittedBy()));
         }
         
         if (entry.hasMetadata() ) {

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.integration.dynmap;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Location;
 import org.dynmap.markers.Marker;
 import org.dynmap.markers.MarkerAPI;
@@ -246,7 +247,7 @@ public class LoreMarkerManager {
         // Creator + date
         html.append("<br><span style=\"color:#888;font-size:11px;\">");
         if (entry.getSubmittedBy() != null) {
-            html.append("By ").append(escapeHtml(entry.getSubmittedBy()));
+            html.append("By ").append(escapeHtml(Submitter.display(entry.getSubmittedBy())));
         }
         if (entry.getCreatedAt() != null) {
             html.append(" &middot; ").append(DATE_FORMAT.format(entry.getCreatedAt()));

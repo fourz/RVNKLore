@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -120,7 +121,7 @@ public class CityLoreHandler implements LoreHandler {
 
             // Add founder if available
             if (entry.getSubmittedBy() != null) {
-                lore.add(ChatColor.GRAY + "Founder: " + ChatColor.YELLOW + entry.getSubmittedBy());
+                lore.add(ChatColor.GRAY + "Founder: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
             }
 
             lore.add("");
@@ -166,7 +167,7 @@ public class CityLoreHandler implements LoreHandler {
 
         // Add founder if available
         if (entry.getSubmittedBy() != null) {
-            player.sendMessage(ChatColor.GRAY + "Founder: " + ChatColor.YELLOW + entry.getSubmittedBy());
+            player.sendMessage(ChatColor.GRAY + "Founder: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
         }
 
         player.sendMessage("");

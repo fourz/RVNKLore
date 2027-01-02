@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -49,7 +50,7 @@ public class LoreEntry {
      * rather than duplicating initialisation.
      *
      * @param id          pre-generated entry ID (UUID string)
-     * @param submittedBy attribution string; use {@code "Server"} for system-generated
+     * @param submittedBy attribution string; use {@code Submitter.SYSTEM} for system-generated
      *                    entries, {@code null} only when attribution is unknown at
      *                    construction time (field-by-field builders)
      */
@@ -73,7 +74,7 @@ public class LoreEntry {
      * Constructor for creating a new server-generated lore entry with NBT data.
      */
     public LoreEntry(String name, String description, LoreType type, String nbtData) {
-        this(UUID.randomUUID().toString(), "Server");
+        this(UUID.randomUUID().toString(), Submitter.SYSTEM);
         this.name = name;
         this.description = description;
         this.nbtData = nbtData;
@@ -92,7 +93,7 @@ public class LoreEntry {
         this.description = description;
         this.nbtData = "";
         // FIXED issue-899: Store UUID string instead of player name to prevent corruption on renames
-        this.submittedBy = contributor != null ? contributor.getUniqueId().toString() : "Server";
+        this.submittedBy = contributor != null ? contributor.getUniqueId().toString() : Submitter.SYSTEM;
         this.type = type;
         this.createdAt = new Timestamp(System.currentTimeMillis());
     }
@@ -102,7 +103,7 @@ public class LoreEntry {
      * Constructor with predefined ID for server-generated entries.
      */
     public LoreEntry(String id, String name, String description, LoreType type) {
-        this(id, "Server");
+        this(id, Submitter.SYSTEM);
         this.name = name;
         this.description = description;
         this.type = type;
@@ -119,7 +120,7 @@ public class LoreEntry {
         this.description = description;
         this.nbtData = nbtData;
         this.location = location;
-        this.submittedBy = submittedBy != null ? submittedBy : "Server";
+        this.submittedBy = submittedBy != null ? submittedBy : Submitter.SYSTEM;
         this.approvalStatus = approved ? "APPROVED" : "PENDING";
         this.createdAt = createdAt;
     }
@@ -135,7 +136,7 @@ public class LoreEntry {
         this.description = description;
         this.nbtData = nbtData;
         this.location = location;
-        this.submittedBy = submittedBy != null ? submittedBy : "Server";
+        this.submittedBy = submittedBy != null ? submittedBy : Submitter.SYSTEM;
         this.approvalStatus = approved ? "APPROVED" : "PENDING";
 
         try {
@@ -330,11 +331,11 @@ public class LoreEntry {
     /**
      * Get the submitter UUID string.
      * Returns the UUID of the player who submitted this lore entry,
-     * or "Server" for system-generated entries.
+     * or Submitter.SYSTEM for system-generated entries.
      *
      * FIXED issue-899: Now returns UUID string instead of player name.
      *
-     * @return UUID string of submitter, or "Server"
+     * @return UUID string of submitter, or Submitter.SYSTEM
      */
     public String getSubmittedBy() {
         return submittedBy;
@@ -342,9 +343,9 @@ public class LoreEntry {
 
     /**
      * Set the submitter UUID string.
-     * Typically set to player.getUniqueId().toString() or "Server".
+     * Typically set to player.getUniqueId().toString() or Submitter.SYSTEM.
      *
-     * @param submittedBy UUID string or "Server"
+     * @param submittedBy UUID string or Submitter.SYSTEM
      */
     public void setSubmittedBy(String submittedBy) {
         this.submittedBy = submittedBy;

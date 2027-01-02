@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -63,7 +64,7 @@ public class PathLoreHandler extends AbstractLocationLoreHandler {
             lore.add(ChatColor.GRAY + "Type: " + ChatColor.GOLD + "Path/Road");
 
             if (entry.getSubmittedBy() != null) {
-                lore.add(ChatColor.GRAY + "Paved by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+                lore.add(ChatColor.GRAY + "Paved by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
             }
 
             if (entry.getMetadata("destination") != null) {
@@ -91,7 +92,7 @@ public class PathLoreHandler extends AbstractLocationLoreHandler {
         player.sendMessage(ChatColor.GRAY + "Type: " + ChatColor.GOLD + "Path/Road");
 
         if (entry.getSubmittedBy() != null) {
-            player.sendMessage(ChatColor.GRAY + "Paved by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+            player.sendMessage(ChatColor.GRAY + "Paved by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
         }
 
         if (entry.getMetadata("destination") != null) {

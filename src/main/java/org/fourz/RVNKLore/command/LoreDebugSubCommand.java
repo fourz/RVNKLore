@@ -95,10 +95,61 @@ public class LoreDebugSubCommand implements SubCommand {
             case "fallback":
                 return fallbackStatus(sender);
 
+            case "submitters":
+                return submitters(sender, args.length > 1 && args[1].equalsIgnoreCase("apply"));
+
             default:
                 sender.sendMessage(ChatColor.RED + "Unknown debug command: " + action);
                 return false;
         }
+    }
+
+    /**
+     * #2114: repair lore_submission.submitter_uuid. Without "apply" it only lists what would change:
+     * "Server" to the nil UUID, player names to UUIDs (rvnk_players, current and earlier names), and the
+     * values kept as they are (in-story authors, tool labels, names of no known player).
+     */
+    private boolean submitters(CommandSender sender, boolean apply) {
+        org.fourz.RVNKLore.data.DatabaseManager db = plugin.getDatabaseManager();
+        org.fourz.RVNKLore.data.DatabaseConnection lore = db.getClusterConnection();
+        if (apply && lore != db.getDatabaseConnection()) {
+            sender.sendMessage(ChatColor.RED + "\u2716 This server reads the lore tables of another server. Run the repair there.");
+            return true;
+        }
+        sender.sendMessage(ChatColor.GRAY + (apply ? "Repairing" : "Checking") + " lore submitters...");
+        CompletableFuture.runAsync(() -> {
+            List<String> out = new ArrayList<>();
+            try {
+                Map<String, Integer> counts = org.fourz.RVNKLore.data.repository.SubmitterRepair.counts(lore);
+                Map<String, Set<UUID>> players = org.fourz.RVNKLore.data.repository.SubmitterRepair.playersFromCore(db.getDatabaseConnection());
+                var plan = org.fourz.RVNKLore.data.repository.SubmitterRepair.plan(counts, players);
+                int total = counts.values().stream().mapToInt(Integer::intValue).sum();
+                out.add(ChatColor.GOLD + "=== Lore submitters (#2114) ===");
+                out.add(ChatColor.WHITE + "Rows: " + total + "  already UUID: " + plan.uuidRows()
+                        + "  to change: " + plan.changedRows() + "  kept: " + plan.keptRows()
+                        + "  known player names: " + players.size());
+                for (var ch : plan.changes()) {
+                    out.add(ChatColor.YELLOW + "  " + ch.rows() + " x '" + ch.from() + "' -> " + ch.to() + ChatColor.GRAY + " (" + ch.why() + ")");
+                }
+                int shown = 0;
+                for (var k : plan.kept()) {
+                    if (shown++ == 25) { out.add(ChatColor.GRAY + "  ... " + (plan.kept().size() - 25) + " more kept values"); break; }
+                    out.add(ChatColor.GRAY + "  kept " + k.rows() + " x '" + k.value() + "' (" + k.why() + ")");
+                }
+                if (apply) {
+                    int rows = org.fourz.RVNKLore.data.repository.SubmitterRepair.apply(lore, plan);
+                    out.add(ChatColor.GREEN + "\u2713 Changed " + rows + " rows in one transaction.");
+                    logger.info("Submitter repair (#2114): " + rows + " rows changed by " + sender.getName());
+                } else if (!plan.changes().isEmpty()) {
+                    out.add(ChatColor.GRAY + "Nothing changed. To apply: /lore debug submitters apply");
+                }
+            } catch (Exception e) {
+                out.add(ChatColor.RED + "\u2716 Submitter " + (apply ? "repair" : "check") + " failed: " + e.getMessage());
+                logger.warning("Submitter repair failed: " + e.getMessage());
+            }
+            org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> out.forEach(sender::sendMessage));
+        });
+        return true;
     }
 
     /**
@@ -544,7 +595,7 @@ public class LoreDebugSubCommand implements SubCommand {
     public List<String> getTabCompletions(CommandSender sender, String[] args) {
         if (args.length == 1) {
             return Arrays.asList("diagnostics", "check", "handlers", "fix", "player", "seed", "loglevel",
-                    "dynmap", "setup", "fallback");
+                    "dynmap", "setup", "fallback", "submitters");
         }
 
         if (args.length >= 2 && args[0].equalsIgnoreCase("seed")) {

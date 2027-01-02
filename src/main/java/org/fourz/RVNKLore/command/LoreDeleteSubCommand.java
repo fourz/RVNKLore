@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
@@ -154,7 +155,7 @@ public class LoreDeleteSubCommand implements SubCommand {
                     loc.getWorld().getName() + " " +
                     String.format("%.0f, %.0f, %.0f", loc.getX(), loc.getY(), loc.getZ()));
         }
-        sender.sendMessage(ChatColor.WHITE + "Creator: " + ChatColor.YELLOW + entry.getSubmittedBy());
+        sender.sendMessage(ChatColor.WHITE + "Creator: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
         sender.sendMessage(ChatColor.WHITE + "ID: " + ChatColor.GRAY + entry.getId());
         sender.sendMessage("");
         sender.sendMessage(ChatColor.RED + "⚠ This PERMANENTLY deletes this entry and cannot be undone.");

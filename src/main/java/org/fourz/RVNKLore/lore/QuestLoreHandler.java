@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -91,7 +92,7 @@ public class QuestLoreHandler extends DefaultLoreHandler {
         }
         
         if (entry.getSubmittedBy() != null && !entry.getSubmittedBy().isEmpty()) {
-            player.sendMessage(ChatColor.YELLOW + "Added by: " + ChatColor.WHITE + entry.getSubmittedBy());
+            player.sendMessage(ChatColor.YELLOW + "Added by: " + ChatColor.WHITE + Submitter.display(entry.getSubmittedBy()));
         }
     }
 

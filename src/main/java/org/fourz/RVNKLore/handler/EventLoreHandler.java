@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -66,7 +67,7 @@ public class EventLoreHandler implements LoreHandler {
             lore.add(ChatColor.GRAY + "Type: " + ChatColor.RED + "Event");
 
             if (entry.getSubmittedBy() != null) {
-                lore.add(ChatColor.GRAY + "Chronicled by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+                lore.add(ChatColor.GRAY + "Chronicled by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
             }
 
             lore.add("");
@@ -98,7 +99,7 @@ public class EventLoreHandler implements LoreHandler {
         player.sendMessage(ChatColor.GRAY + "Type: " + ChatColor.RED + "Event");
 
         if (entry.getSubmittedBy() != null) {
-            player.sendMessage(ChatColor.GRAY + "Chronicled by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+            player.sendMessage(ChatColor.GRAY + "Chronicled by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
         }
 
         player.sendMessage("");
