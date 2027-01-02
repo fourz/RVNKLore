@@ -132,11 +132,44 @@ public final class SettlementMapModel {
                 .append(kindName(s.kind())).append("</span>");
         h.append("<br><span style=\"font-size:12px;\">").append(members(s.members().size())).append("</span>");
         if (approvedLoreName != null && !approvedLoreName.isBlank()) {
+            String[] nd = splitLore(approvedLoreName);
             h.append("<br><span style=\"color:#888;font-size:11px;\">Lore: ")
-                    .append(escape(approvedLoreName)).append("</span>");
+                    .append(escape(nd[0])).append("</span>");
+            if (nd[1] != null) {   // #2893: the marker carries the lore page's text
+                h.append("<br><span style=\"font-size:12px;\">").append(escape(shorten(nd[1], DESCRIPTION_MAX)))
+                        .append("</span>");
+            }
         }
         h.append("</div>");
         return h.toString();
+    }
+
+    /** Longest lore description shown in a settlement popup (#2893). */
+    static final int DESCRIPTION_MAX = 200;
+
+    /**
+     * The lore value a settlement's map plan receives (#2893): the page name, then optionally a newline and
+     * its description. Built by {@link #loreLine(String, String)}.
+     */
+    public static String loreLine(String name, String description) {
+        if (name == null) return null;
+        return description == null || description.isBlank() ? name : name + "\n" + description.strip();
+    }
+
+    /** {name, description or null} from a {@link #loreLine} value. */
+    static String[] splitLore(String line) {
+        int nl = line.indexOf('\n');
+        if (nl < 0) return new String[] {line, null};
+        String d = line.substring(nl + 1).strip();
+        return new String[] {line.substring(0, nl), d.isEmpty() ? null : d};
+    }
+
+    /** At most {@code max} characters, cut at a word where it can be, with an ellipsis. */
+    static String shorten(String text, int max) {
+        if (text.length() <= max) return text;
+        int cut = text.lastIndexOf(' ', max - 1);
+        if (cut < max / 2) cut = max - 1;
+        return text.substring(0, cut).stripTrailing() + "\u2026";
     }
 
     /** A point of interest's popup: its name, its settlement and kind, its approved lore page. No coordinates. */
@@ -150,7 +183,7 @@ public final class SettlementMapModel {
                 .append(kindName(s.kind())).append(")</span>");
         if (approvedLoreName != null && !approvedLoreName.isBlank()) {
             h.append("<br><span style=\"color:#888;font-size:11px;\">Lore: ")
-                    .append(escape(approvedLoreName)).append("</span>");
+                    .append(escape(splitLore(approvedLoreName)[0])).append("</span>");
         }
         h.append("</div>");
         return h.toString();

@@ -594,6 +594,46 @@ public final class SettlementServiceImpl implements ISettlementService {
         });
     }
 
+    /**
+     * Staff (#2893): make an existing lore entry the settlement's lore page. The settlement marker then
+     * carries that page. The caller tags the entry and removes its own map icon.
+     */
+    public CompletableFuture<SettlementResult> linkLore(UUID staff, String settlement, String loreEntryId) {
+        return act(staff, null, f -> {
+            if (!f.staff()) return notStaff();
+            SettlementDTO s = byName(settlement).orElse(null);
+            if (s == null) return fail(Status.NOT_FOUND, "No settlement called " + norm(settlement) + ".");
+            store.setLoreEntryId(s.id(), loreEntryId);
+            return SettlementResult.ok(reload(s.id()), "Linked.");
+        });
+    }
+
+    /**
+     * Staff (#2893, merge): every settlement whose lore page is {@code fromId} uses {@code intoId} instead.
+     * Returns the names of the settlements moved. Runs in the caller's thread (store I/O).
+     */
+    public java.util.List<String> relinkLore(String fromId, String intoId) {
+        java.util.List<String> moved = new java.util.ArrayList<>();
+        if (fromId == null || intoId == null || fromId.equals(intoId)) return moved;
+        for (SettlementDTO s : store.list()) {
+            if (fromId.equals(s.loreEntryId())) {
+                store.setLoreEntryId(s.id(), intoId);
+                moved.add(s.name());
+            }
+        }
+        return moved;
+    }
+
+    /** The settlement by name, for staff tools (#2893). */
+    public Optional<SettlementDTO> findByName(String name) {
+        return byName(name);
+    }
+
+    /** This server's id in the settlement store, as a settlement's lore entry carries it (#2893). */
+    public String serverId() {
+        return store.serverId();
+    }
+
     @Override
     public CompletableFuture<SettlementResult> dissolve(UUID staff, String settlement) {
         return act(staff, null, f -> {

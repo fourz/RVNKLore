@@ -31,6 +31,70 @@ public class DiscoveryRepository implements IDiscoveryRepository {
         return dbConnection.table(baseName);
     }
 
+    /**
+     * The players whose discovery moves from one entry to another (#2893 merge): everyone who found the
+     * source but not the target. The unique key allows one row per player and entry, so a player who found
+     * both keeps the target's row, and the source row stays on the archived entry. Pure, for tests.
+     */
+    public static java.util.List<String> movablePlayers(java.util.List<String> fromPlayers, java.util.Set<String> intoPlayers) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : fromPlayers) if (!intoPlayers.contains(p) && !out.contains(p)) out.add(p);
+        return out;
+    }
+
+    /**
+     * Moves discoveries of {@code fromId} to {@code intoId} (#2893 merge), skipping players who already
+     * discovered {@code intoId}. When the target already has a first discoverer, the moved rows stop being
+     * "first". Synchronous; one transaction. Returns the rows moved.
+     */
+    public int moveDiscoveriesSync(String fromId, String intoId) throws java.sql.SQLException {
+        String table = t("lore_discovery");
+        try (Connection conn = dbConnection.getConnection()) {
+            boolean auto = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                java.util.List<String> from = new java.util.ArrayList<>();
+                java.util.Set<String> into = new java.util.HashSet<>();
+                boolean intoHasFirst = false;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT player_uuid, entry_id, is_first_discovery FROM " + table + " WHERE entry_id IN (?, ?)")) {
+                    ps.setString(1, fromId);
+                    ps.setString(2, intoId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            if (fromId.equals(rs.getString(2))) from.add(rs.getString(1));
+                            else {
+                                into.add(rs.getString(1));
+                                if (rs.getBoolean(3)) intoHasFirst = true;
+                            }
+                        }
+                    }
+                }
+                int moved = 0;
+                String sql = "UPDATE " + table + " SET entry_id = ?"
+                        + (intoHasFirst ? ", is_first_discovery = ?" : "")
+                        + " WHERE entry_id = ? AND player_uuid = ?";
+                try (PreparedStatement up = conn.prepareStatement(sql)) {
+                    for (String player : movablePlayers(from, into)) {
+                        int i = 1;
+                        up.setString(i++, intoId);
+                        if (intoHasFirst) up.setBoolean(i++, false);
+                        up.setString(i++, fromId);
+                        up.setString(i, player);
+                        moved += up.executeUpdate();
+                    }
+                }
+                conn.commit();
+                return moved;
+            } catch (java.sql.SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(auto);
+            }
+        }
+    }
+
     @Override
     public CompletableFuture<Boolean> recordDiscovery(UUID playerUuid, String entryId,
                                                        String triggerType, String world,
