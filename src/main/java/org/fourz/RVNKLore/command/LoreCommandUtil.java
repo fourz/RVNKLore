@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.fourz.RVNKLore.lore.LoreEntry;
@@ -24,15 +25,12 @@ public final class LoreCommandUtil {
     /**
      * Returns true if the sender is the author of the given entry.
      * Console senders always return false (they have no UUID).
-     * Matches by UUID string or player name, since submittedBy may be either.
+     * Matches by UUID, or by name for an old row that still holds one (#2114).
      */
     public static boolean isOwner(CommandSender sender, LoreEntry entry) {
         if (!(sender instanceof Player)) return false;
-        String submittedBy = entry.getSubmittedBy();
-        if (submittedBy == null) return false;
         Player player = (Player) sender;
-        return submittedBy.equals(player.getUniqueId().toString())
-                || submittedBy.equalsIgnoreCase(player.getName());
+        return Submitter.isPlayer(entry.getSubmittedBy(), player.getUniqueId(), player.getName());
     }
 
     /**

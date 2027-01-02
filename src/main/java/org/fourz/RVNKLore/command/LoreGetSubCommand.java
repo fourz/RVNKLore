@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -137,7 +138,7 @@ public class LoreGetSubCommand implements SubCommand {
             sender.sendMessage("=== " + entry.getDisplayName() + " ===");
             sender.sendMessage("Type: " + entry.getType());
             sender.sendMessage("Description: " + entry.getDescription());
-            sender.sendMessage("Submitted by: " + entry.getSubmittedBy());
+            sender.sendMessage("Submitted by: " + Submitter.display(entry.getSubmittedBy()));
             sender.sendMessage("Approved: " + entry.isApproved());
         }
 

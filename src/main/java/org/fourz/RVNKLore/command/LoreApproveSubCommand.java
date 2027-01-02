@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -150,7 +151,8 @@ public class LoreApproveSubCommand implements SubCommand {
             // Notify submitter if online
             String submittedBy = entry.getSubmittedBy();
             if (submittedBy != null) {
-                Player submitter = Bukkit.getPlayerExact(submittedBy);
+                Player submitter = Submitter.player(submittedBy).map(Bukkit::getPlayer)
+                        .orElseGet(() -> Submitter.isUuid(submittedBy) ? null : Bukkit.getPlayerExact(submittedBy));
                 if (submitter != null && submitter.isOnline()) {
                     submitter.sendMessage(ChatColor.YELLOW + "⚠ Your lore submission '" + entry.getName() + "' was not approved.");
                 }

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.item.book;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.fourz.RVNKLore.util.InventoryGive;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -97,7 +98,7 @@ public class LoreBookManager implements ILoreBookService {
         meta.setTitle(title);
 
         // Set author
-        String author = entry.getSubmittedBy() != null ? entry.getSubmittedBy() : "Unknown";
+        String author = Submitter.display(entry.getSubmittedBy()) != null ? Submitter.display(entry.getSubmittedBy()) : "Unknown";
         meta.setAuthor(AsciiPunctuation.normalize(author));
 
         // Set generation (original, copy, etc.)
@@ -455,7 +456,7 @@ public class LoreBookManager implements ILoreBookService {
         titlePage.append(ChatColor.DARK_GRAY).append("Rarity: ")
                 .append(rarity.getColoredName()).append("\n\n");
         titlePage.append(ChatColor.DARK_GRAY).append("Author: ")
-                .append(ChatColor.GRAY).append(entry.getSubmittedBy() != null ? entry.getSubmittedBy() : "Unknown");
+                .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy()) != null ? Submitter.display(entry.getSubmittedBy()) : "Unknown");
         pages.add(titlePage.toString());
 
         // Content pages
@@ -607,7 +608,7 @@ public class LoreBookManager implements ILoreBookService {
 
         if (entry.getSubmittedBy() != null) {
             record.append(ChatColor.DARK_GRAY).append("Filed by: ")
-                    .append(ChatColor.GRAY).append(entry.getSubmittedBy());
+                    .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy()));
         }
 
         pages.add(record.toString());
@@ -657,7 +658,7 @@ public class LoreBookManager implements ILoreBookService {
 
         if (entry.getSubmittedBy() != null) {
             notice.append(ChatColor.DARK_GRAY).append("Posted by: ")
-                    .append(ChatColor.GRAY).append(entry.getSubmittedBy()).append("\n");
+                    .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy())).append("\n");
         }
 
         if (entry.getCreatedAt() != null) {
@@ -717,7 +718,7 @@ public class LoreBookManager implements ILoreBookService {
 
         if (entry.getSubmittedBy() != null) {
             record.append(ChatColor.DARK_GRAY).append("Discovered by: ")
-                    .append(ChatColor.GRAY).append(entry.getSubmittedBy()).append("\n");
+                    .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy())).append("\n");
         }
 
         if (entry.getCreatedAt() != null) {
@@ -806,7 +807,7 @@ public class LoreBookManager implements ILoreBookService {
 
         if (entry.getSubmittedBy() != null) {
             record.append(ChatColor.DARK_GRAY).append(founderLabel)
-                    .append(ChatColor.GRAY).append(entry.getSubmittedBy()).append("\n");
+                    .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy())).append("\n");
         }
 
         if (entry.getCreatedAt() != null) {
@@ -863,7 +864,7 @@ public class LoreBookManager implements ILoreBookService {
 
         if (entry.getSubmittedBy() != null) {
             record.append(ChatColor.DARK_GRAY).append("Consecrated by: ")
-                    .append(ChatColor.GRAY).append(entry.getSubmittedBy()).append("\n");
+                    .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy())).append("\n");
         }
 
         if (entry.getCreatedAt() != null) {
@@ -1099,7 +1100,7 @@ public class LoreBookManager implements ILoreBookService {
                     .append("◆ Provenance\n\n").append(ChatColor.RESET);
             if (entry.getSubmittedBy() != null) {
                 prov.append(ChatColor.DARK_GRAY).append("Catalogued by: ")
-                        .append(ChatColor.GRAY).append(entry.getSubmittedBy()).append("\n");
+                        .append(ChatColor.GRAY).append(Submitter.display(entry.getSubmittedBy())).append("\n");
             }
             if (entry.getCreatedAt() != null) {
                 prov.append(ChatColor.DARK_GRAY).append("Recorded: ")

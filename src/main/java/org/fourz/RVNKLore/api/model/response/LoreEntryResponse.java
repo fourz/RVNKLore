@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.api.model.response;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.fourz.RVNKLore.data.dto.LoreEntryDTO;
 import org.fourz.RVNKLore.lore.LoreEntry;
 import org.fourz.RVNKLore.lore.LoreType;
@@ -115,24 +116,8 @@ public class LoreEntryResponse {
      * @return The player's display name, "Server", or "Unknown" if lookup fails
      */
     private static String resolveSubmitterName(String submitter) {
-        if (submitter == null || submitter.isEmpty()) {
-            return "Unknown";
-        }
-
-        if ("Server".equals(submitter)) {
-            return "Server";
-        }
-
-        // Try to parse as UUID and look up offline player
-        try {
-            java.util.UUID uuid = java.util.UUID.fromString(submitter);
-            org.bukkit.OfflinePlayer offlinePlayer = org.bukkit.Bukkit.getOfflinePlayer(uuid);
-            String name = offlinePlayer.getName();
-            return name != null ? name : "Unknown";
-        } catch (IllegalArgumentException e) {
-            // Not a UUID — assume it's a legacy player name (from before issue-899 fix)
-            return submitter;
-        }
+        String shown = Submitter.display(submitter);   // #2114: UUID -> name, nil UUID -> Server, text as written
+        return shown == null ? "Unknown" : shown;
     }
 
     public static Builder builder() {

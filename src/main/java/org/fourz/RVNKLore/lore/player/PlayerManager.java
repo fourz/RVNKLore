@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.lore.player;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -285,7 +286,7 @@ public class PlayerManager implements IPlayerLoreService {
             entry.setDescription("A player who joined the realm on " +
                               java.time.LocalDate.now().toString());
             entry.setLocation(player.getLocation());
-            entry.setSubmittedBy("Server");
+            entry.setSubmittedBy(Submitter.SYSTEM);
 
             // Add metadata
             entry.addMetadata("player_uuid", player.getUniqueId().toString());
@@ -334,7 +335,7 @@ public class PlayerManager implements IPlayerLoreService {
             entry.setDescription(player.getName() + " first set foot in our world on " + dateString + ".\n" +
                               "Welcome to a new adventurer in our realm!");
             entry.setLocation(player.getLocation());
-            entry.setSubmittedBy("Server");
+            entry.setSubmittedBy(Submitter.SYSTEM);
 
             // Add essential metadata
             entry.addMetadata("player_uuid", player.getUniqueId().toString());
@@ -389,7 +390,7 @@ public class PlayerManager implements IPlayerLoreService {
             entry.setDescription("The adventurer known as " + oldName + " shall henceforth be known as " +
                               player.getName() + ".\nName changed on " + dateString + ".");
             entry.setLocation(player.getLocation());
-            entry.setSubmittedBy("Server");
+            entry.setSubmittedBy(Submitter.SYSTEM);
 
             // Add essential metadata
             entry.addMetadata("player_uuid", player.getUniqueId().toString());

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.fourz.RVNKLore.RVNKLore;
@@ -260,7 +261,7 @@ public class LoreSearchSubCommand implements SubCommand {
 
         // Author if available
         if (entry.getSubmittedBy() != null && !entry.getSubmittedBy().isEmpty()) {
-            line.append(ChatColor.DARK_GRAY).append(" by ").append(entry.getSubmittedBy());
+            line.append(ChatColor.DARK_GRAY).append(" by ").append(Submitter.display(entry.getSubmittedBy()));
         }
 
         return line.toString();

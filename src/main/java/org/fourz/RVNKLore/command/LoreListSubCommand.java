@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.command;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.fourz.RVNKLore.RVNKLore;
@@ -83,8 +84,9 @@ public class LoreListSubCommand implements SubCommand {
                     .collect(Collectors.toList());
             if (!isAdmin) {
                 String senderName = sender.getName();
+                java.util.UUID senderId = sender instanceof org.bukkit.entity.Player p ? p.getUniqueId() : null;
                 entries = entries.stream()
-                        .filter(e -> senderName.equalsIgnoreCase(e.getSubmittedBy()))
+                        .filter(e -> Submitter.isPlayer(e.getSubmittedBy(), senderId, senderName))
                         .collect(Collectors.toList());
             }
         } else if (isAdmin) {

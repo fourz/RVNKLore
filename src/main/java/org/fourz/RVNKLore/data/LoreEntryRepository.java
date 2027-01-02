@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.data;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -25,12 +26,12 @@ import java.util.concurrent.CompletableFuture;
  *
  * All methods return CompletableFuture<T> for async operations per RVNKCore standard.
  *
- * FIXED issue-899: UUID-based authorship
- * The submitter_uuid column now stores UUID strings (e.g., "550e8400-e29b-41d4-a716-446655440000")
- * instead of player names. This prevents lore attribution corruption when players rename.
- * Legacy entries with player name strings in submitter_uuid will still load, but should not
- * be created by new code. The submittedBy field in LoreEntry represents UUID strings, with
- * "Server" reserved for system-generated entries.
+ * Authorship (#899, #2114): submitter_uuid holds one of three kinds, see {@link org.fourz.RVNKLore.util.Submitter}:
+ * a player's UUID (shown as the current name, so a rename never breaks attribution); the nil UUID
+ * {@code 00000000-0000-0000-0000-000000000000} for server-made entries (shown as "Server"); or the
+ * text of a named author who is not a player (an in-story author such as "The Hat", or a tool label
+ * such as "rest-mint"), shown as written. New code never stores a player name; the one-time repair
+ * {@code /lore debug submitters} maps old name rows to UUIDs and "Server" rows to the nil UUID.
  */
 public class LoreEntryRepository implements ILoreEntryRepository {
     @SuppressWarnings("unused")
@@ -716,11 +717,10 @@ public class LoreEntryRepository implements ILoreEntryRepository {
                 + (approvedNow ? "CURRENT_TIMESTAMP" : "NULL") + ")";
         return dbHelper.executeUpdateOn(conn, sql, stmt -> {
             stmt.setString(1, entryId);
-            // Defensive: use "Server" if submittedBy is null or empty
-            // submittedBy should be either a UUID string or "Server"
+            // #2114: a player's UUID, Submitter.SYSTEM, or a non-player author's text; never empty
             String submitter = entry.getSubmittedBy();
-            if (submitter == null || submitter.trim().isEmpty()) {
-                submitter = "Server";
+            if (submitter == null || submitter.trim().isEmpty() || Submitter.isSystem(submitter)) {
+                submitter = Submitter.SYSTEM;
             }
             stmt.setString(2, submitter);
             // Build content JSON manually

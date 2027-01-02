@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler.event;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -271,7 +272,7 @@ public class PlayerDeathLoreHandler extends DefaultLoreHandler {
         entry.setDescription(description);
 
         entry.setLocation(player.getLocation());
-        entry.setSubmittedBy("Server");
+        entry.setSubmittedBy(Submitter.SYSTEM);
 
         // Add metadata
         entry.addMetadata("player_uuid", player.getUniqueId().toString());

@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -63,7 +64,7 @@ public class PlayerLoreHandler implements LoreHandler {
             entry.setDescription(oldName + " is now known as " + player.getName() + ".\nName changed on " + 
                                 java.time.LocalDate.now().toString());
             entry.setLocation(player.getLocation());
-            entry.setSubmittedBy("Server");
+            entry.setSubmittedBy(Submitter.SYSTEM);
             
             // Add metadata
             entry.addMetadata("player_uuid", player.getUniqueId().toString());
@@ -101,7 +102,7 @@ public class PlayerLoreHandler implements LoreHandler {
             entry.setDescription("A player who joined the realm on " + 
                                 java.time.LocalDate.now().toString());
             entry.setLocation(player.getLocation());
-            entry.setSubmittedBy("Server");
+            entry.setSubmittedBy(Submitter.SYSTEM);
             
             // Add metadata
             entry.addMetadata("player_uuid", player.getUniqueId().toString());
@@ -155,7 +156,7 @@ public class PlayerLoreHandler implements LoreHandler {
             }
             
             lore.add("");
-            lore.add(ChatColor.GRAY + "Biography by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+            lore.add(ChatColor.GRAY + "Biography by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
             
             meta.setLore(lore);
             item.setItemMeta(meta);
@@ -176,7 +177,7 @@ public class PlayerLoreHandler implements LoreHandler {
         }
         
         player.sendMessage("");
-        player.sendMessage(ChatColor.GRAY + "Biography by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+        player.sendMessage(ChatColor.GRAY + "Biography by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
     }
     
     @Override

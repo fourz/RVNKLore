@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
@@ -213,7 +214,7 @@ public class CommonHeadHandler implements LoreHandler {
         
         // Add creator if available
         if (entry.getSubmittedBy() != null) {
-            lore.add(ChatColor.GRAY + "Created by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+            lore.add(ChatColor.GRAY + "Created by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
         }
         
         lore.add("");
@@ -286,7 +287,7 @@ public class CommonHeadHandler implements LoreHandler {
         
         // Add creator if available
         if (entry.getSubmittedBy() != null) {
-            player.sendMessage(ChatColor.GRAY + "Created by: " + ChatColor.YELLOW + entry.getSubmittedBy());
+            player.sendMessage(ChatColor.GRAY + "Created by: " + ChatColor.YELLOW + Submitter.display(entry.getSubmittedBy()));
         }
         
         player.sendMessage("");

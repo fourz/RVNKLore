@@ -1,5 +1,6 @@
 package org.fourz.RVNKLore.handler;
 
+import org.fourz.RVNKLore.util.Submitter;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -78,7 +79,7 @@ public class DefaultLoreHandler implements LoreHandler {
             lore.add(ChatColor.GRAY + "Type: " + ChatColor.YELLOW + entry.getType().toString());
 
             if (entry.getSubmittedBy() != null) {
-                lore.add(ChatColor.GRAY + "Documented by: " + ChatColor.WHITE + entry.getSubmittedBy());
+                lore.add(ChatColor.GRAY + "Documented by: " + ChatColor.WHITE + Submitter.display(entry.getSubmittedBy()));
             }
 
             lore.add("");
@@ -111,7 +112,7 @@ public class DefaultLoreHandler implements LoreHandler {
         player.sendMessage(ChatColor.GRAY + "Type: " + ChatColor.YELLOW + entry.getType().toString());
 
         if (entry.getSubmittedBy() != null) {
-            player.sendMessage(ChatColor.GRAY + "Documented by: " + ChatColor.WHITE + entry.getSubmittedBy());
+            player.sendMessage(ChatColor.GRAY + "Documented by: " + ChatColor.WHITE + Submitter.display(entry.getSubmittedBy()));
         }
 
         player.sendMessage("");
