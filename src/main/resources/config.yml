@@ -260,6 +260,8 @@ wrapped:
   copies-until: "2027-01-31T23:59"
   # Players with less play time than this get no book.
   min-play-hours: 1
+  # Third lore line on the book (#2891). Missing = this default.
+  lore-description: "A record of your first season in the new world."
   # Optional: the stats folder, relative to the server folder. Empty = <main level>/players/stats.
   stats-dir: ""
 
