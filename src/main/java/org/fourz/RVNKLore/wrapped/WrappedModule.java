@@ -66,7 +66,7 @@ public final class WrappedModule implements Listener {
     }
 
     /** A player's stored book: the numbers, the server totals, and whether the join book was given. */
-    public record Stored(WrappedStats stats, WrappedStats.Totals totals, long givenAt) {
+    public record Stored(WrappedStats stats, WrappedStats.Totals totals, long givenAt, long takenAt) {
     }
 
     private WrappedModule(RVNKLore plugin, WrappedStore store) {
@@ -260,15 +260,15 @@ public final class WrappedModule implements Listener {
                 WrappedStats.Totals totals = store.load(season, WrappedStore.SERVER_KEY)
                         .map(r -> gson.fromJson(r.json(), WrappedStats.Totals.class)).orElse(null);
                 return Optional.of(new Stored(gson.fromJson(row.get().json(), WrappedStats.class), totals,
-                        row.get().givenAt()));
+                        row.get().givenAt(), row.get().takenAt()));
             } catch (Exception e) {
                 throw new IllegalStateException(e.getMessage(), e);
             }
         }, asyncExecutor());
     }
 
-    public ItemStack book(Stored s, String playerName) {
-        return WrappedBook.item(s.stats(), s.totals(), playerName, settings(), plugin);
+    public ItemStack book(Stored s, java.util.UUID owner, String playerName) {
+        return WrappedBook.item(s.stats(), s.totals(), owner, playerName, s.takenAt(), settings(), plugin);
     }
 
     /**
@@ -294,7 +294,7 @@ public final class WrappedModule implements Listener {
                 done.accept(player.getName() + " is not online");
                 return;
             }
-            InventoryGive.giveOrDrop(player, book(opt.get(), player.getName()));
+            InventoryGive.giveOrDrop(player, book(opt.get(), player.getUniqueId(), player.getName()));
             player.sendMessage(GIVE_MESSAGE);
             if (opt.get().givenAt() == 0) {
                 Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
@@ -360,7 +360,7 @@ public final class WrappedModule implements Listener {
             }
             stored(id).whenComplete((opt, e) -> Bukkit.getScheduler().runTask(plugin, () -> {
                 if (e == null && opt.isPresent() && player.isOnline()) {
-                    InventoryGive.giveOrDrop(player, book(opt.get(), player.getName()));
+                    InventoryGive.giveOrDrop(player, book(opt.get(), player.getUniqueId(), player.getName()));
                     player.sendMessage(GIVE_MESSAGE);
                     log.info("Wrapped: book given " + how + " (season " + season + ")");
                     return;

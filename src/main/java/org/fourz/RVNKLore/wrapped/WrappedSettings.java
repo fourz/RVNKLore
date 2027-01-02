@@ -30,7 +30,10 @@ import java.util.List;
  */
 public record WrappedSettings(boolean enabled, ZoneId zone, ZonedDateTime since, ZonedDateTime cutoff,
                               ZonedDateTime giveFrom, ZonedDateTime copiesUntil, double minPlayHours,
-                              String statsDir, List<String> warnings) {
+                              String statsDir, List<String> warnings, String loreDescription) {
+
+    /** Third lore line of the book (#2891); {@code wrapped.lore-description}, this when the key is missing. */
+    public static final String DEFAULT_LORE_DESCRIPTION = "A record of your first season in the new world.";
 
     public static final String DEFAULT_ZONE = "America/Chicago";
     public static final String DEFAULT_SINCE = "2026-12-20T00:00";
@@ -62,8 +65,10 @@ public record WrappedSettings(boolean enabled, ZoneId zone, ZonedDateTime since,
         double minHours = s == null ? 1.0 : Math.max(0.0, s.getDouble("min-play-hours", 1.0));
         String statsDir = s == null ? "" : s.getString("stats-dir", "");
         boolean enabled = s != null && s.getBoolean("enabled", false);
+        String lore = s == null ? null : s.getString("lore-description");
+        if (lore == null || lore.isBlank()) lore = DEFAULT_LORE_DESCRIPTION;   // #1563: production has its config
         return new WrappedSettings(enabled, zone, since, cutoff, giveFrom, copiesUntil, minHours,
-                statsDir == null ? "" : statsDir.trim(), Collections.unmodifiableList(warnings));
+                statsDir == null ? "" : statsDir.trim(), Collections.unmodifiableList(warnings), lore.trim());
     }
 
     /** The season key: the cutoff's local date-time to the minute, e.g. {@code 2026-12-31T23:59}. */

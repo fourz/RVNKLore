@@ -68,23 +68,67 @@ public final class WrappedBook {
         return BookPageLayout.layout(String.join("\n---\n", pageTexts(s, t, playerName, cfg)));
     }
 
-    public static ItemStack item(WrappedStats s, WrappedStats.Totals t, String playerName, WrappedSettings cfg,
-                                 Plugin plugin) {
+    /** Written-book title limit. */
+    static final int TITLE_MAX = 32;
+    /** {@code wrapped_format} of a book that carries its owner (#2891); a book without the key is the old form. */
+    public static final int FORMAT = 2;
+    private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
+    /**
+     * The book (#2891): title and lore name the owner; PDC keys {@code wrapped_season}, {@code wrapped_owner},
+     * {@code wrapped_owner_name}, {@code wrapped_taken_at}, {@code wrapped_format}. The pages do not change.
+     */
+    public static ItemStack item(WrappedStats s, WrappedStats.Totals t, java.util.UUID owner, String playerName,
+                                 long takenAt, WrappedSettings cfg, Plugin plugin) {
         ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
         BookMeta meta = (BookMeta) book.getItemMeta();
         if (meta == null) {
             return book;
         }
-        meta.setTitle(TITLE);
+        meta.setTitle(title(playerName, cfg));
         meta.setAuthor(AUTHOR);
         meta.setGeneration(BookMeta.Generation.ORIGINAL);
         meta.setPages(pages(s, t, playerName, cfg));
+        List<String> lore = new ArrayList<>();
+        for (String line : loreLines(playerName, cfg)) {
+            lore.add(org.bukkit.ChatColor.GRAY + line);
+        }
+        meta.setLore(lore);
         if (plugin != null) {
-            meta.getPersistentDataContainer().set(new NamespacedKey(plugin, "wrapped_season"),
-                    PersistentDataType.STRING, cfg.season());
+            var pdc = meta.getPersistentDataContainer();
+            pdc.set(new NamespacedKey(plugin, "wrapped_season"), PersistentDataType.STRING, cfg.season());
+            if (owner != null) {
+                pdc.set(new NamespacedKey(plugin, "wrapped_owner"), PersistentDataType.STRING, owner.toString());
+            }
+            if (playerName != null && !playerName.isBlank()) {
+                pdc.set(new NamespacedKey(plugin, "wrapped_owner_name"), PersistentDataType.STRING, playerName);
+            }
+            if (takenAt > 0) {
+                pdc.set(new NamespacedKey(plugin, "wrapped_taken_at"), PersistentDataType.LONG, takenAt);
+            }
+            pdc.set(new NamespacedKey(plugin, "wrapped_format"), PersistentDataType.INTEGER, FORMAT);
         }
         book.setItemMeta(meta);
         return book;
+    }
+
+    /** "{name}'s Wrapped {year}" (cutoff year); "Ravenkraft Wrapped {year}" past 32 characters or with no name. */
+    static String title(String name, WrappedSettings cfg) {
+        int year = cfg.cutoff().getYear();
+        if (name != null && !name.isBlank()) {
+            String t = name + "'s Wrapped " + year;
+            if (t.length() <= TITLE_MAX) return t;
+        }
+        return TITLE + " " + year;
+    }
+
+    /** The three lore lines: "For {name}", the dates, the description from config. */
+    static List<String> loreLines(String name, WrappedSettings cfg) {
+        String who = name == null || name.isBlank() ? "traveller" : name;
+        String dates = cfg.since().getYear() == cfg.cutoff().getYear()
+                ? cfg.since().format(DAY) + " - " + cfg.cutoff().format(DAY_YEAR)
+                : cfg.since().format(DAY_YEAR) + " - " + cfg.cutoff().format(DAY_YEAR);
+        return List.of("For " + who, dates, cfg.loreDescription());
     }
 
     static String cover(String name, WrappedSettings cfg) {
